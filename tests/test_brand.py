@@ -19,8 +19,10 @@ class BrandTest(unittest.TestCase):
     def test_icon_has_every_windows_size_and_reads_at_16_px(self):
         with tempfile.TemporaryDirectory() as folder:
             make_brand.main(Path(folder))
-            icon = Image.open(Path(folder) / "studio.ico")
-            self.assertTrue({16, 20, 24, 32, 40, 48, 64, 128, 256} <= {w for w, h in icon.info["sizes"]})
+            # Close the file before the temporary folder is removed (Windows locks open files).
+            with Image.open(Path(folder) / "studio.ico") as icon:
+                sizes = {w for w, h in icon.info["sizes"]}
+            self.assertTrue({16, 20, 24, 32, 40, 48, 64, 128, 256} <= sizes)
             small = make_brand.render(16).convert("RGBA")
             # Stairs (light), edge (jade) and tile (dark) all survive at 16 px.
             colors = [p for p in small.getdata() if p[3] > 200]
