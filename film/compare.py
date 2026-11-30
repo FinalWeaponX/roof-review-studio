@@ -97,7 +97,7 @@ def main():
             if t0 <= c <= t1:
                 events.append(dict(at=start + c - t0, kind="press", gain=-22, pan=.5))
         for k in take.keys:
-            events.append(dict(at=start + k - t0, kind="tick", freq=2300, gain=-26, pan=.5))
+            events.append(dict(at=start + k - t0, kind="tap", freq=600, gain=-24, pan=.5))
 
     # Title.
     title_f, sub_f = cards.font("Inter Display:style=SemiBold", 64), cards.font("Inter:style=Regular", 30)

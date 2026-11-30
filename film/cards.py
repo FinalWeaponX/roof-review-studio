@@ -171,16 +171,15 @@ class LogoAndCredits:
         self.credits_at = credits_at
         self.base = backdrop()
         self.cues = [
-            (0.38, "tick", dict(freq=hz_note("D", 6), gain=-11, pan=.44)),
-            (0.58, "tick", dict(freq=hz_note("F#", 6), gain=-11, pan=.5)),
-            (0.78, "tick", dict(freq=hz_note("A", 6), gain=-11, pan=.56)),
-            (1.10, "pop", dict(freq=740, gain=-13, pan=.42)),
-            (1.12, "swish", dict(length=.75, gain=-8, pan=.42, pan_end=.58)),
-            (1.80, "pop", dict(freq=990, gain=-13, pan=.58)),
-            (1.84, "chime", dict(freq=hz_note("A", 5), length=3.0, gain=-14, pan=.58)),
-            (2.25, "shimmer", dict(length=.9, gain=-18, pan=.5)),
-            (2.95, "chime", dict(freq=hz_note("D", 5), length=4.0, gain=-13, pan=.5)),
-            (credits_at, "whoosh", dict(length=1.1, f0=300, f1=1400, gain=-20, q=1.6, shape=.5)),
+            (0.36, "mallet", dict(freq=hz_note("D", 4), length=1.6, gain=-12, pan=.44)),
+            (0.56, "mallet", dict(freq=hz_note("F#", 4), length=1.6, gain=-12, pan=.5)),
+            (0.76, "mallet", dict(freq=hz_note("A", 4), length=1.6, gain=-12, pan=.56)),
+            (1.10, "draw", dict(length=.8, gain=-10, pan=.42, pan_end=.58)),
+            (1.80, "mallet", dict(freq=hz_note("D", 5), length=2.0, gain=-14, pan=.58)),
+            (1.84, "bell", dict(freq=hz_note("A", 4), length=3.4, gain=-15, pan=.58)),
+            (2.95, "bell", dict(freq=hz_note("D", 4), length=4.5, gain=-13, pan=.5)),
+            (2.95, "thump", dict(freq=hz_note("D", 2) / 2, gain=-20, pan=.5)),
+            (credits_at, "air", dict(length=1.3, f0=260, f1=900, gain=-22, width=1.2, shape=.5)),
         ]
         self.name_font = font("Inter Display:style=SemiBold", 72)
         self.tag_font = font("Inter:style=Regular", 30)
@@ -255,6 +254,43 @@ class LogoAndCredits:
         return f
 
 
+# ---- the title after the cold open ------------------------------------------------------
+class TitleCard:
+    """The editor frame softens and darkens; the mark and the name arrive; the frame clears again."""
+
+    def __init__(self, still, duration=4.8):
+        self.duration = duration
+        self.still = still.convert("RGB").resize((W, H))
+        self.soft = Image.blend(self.still.filter(ImageFilter.GaussianBlur(22)), Image.new("RGB", (W, H), BG), .62)
+        self.name_font = font("Inter Display:style=SemiBold", 86)
+        self.cues = [
+            (0.0, "swell", dict(length=1.05, gain=-17, pan=.5)),
+            (1.02, "bell", dict(freq=hz_note("D", 4), length=4.0, gain=-14, pan=.5)),
+            (1.02, "thump", dict(freq=hz_note("D", 2) / 2, gain=-19, pan=.5)),
+            (1.10, "mallet", dict(freq=hz_note("A", 4), length=2.4, gain=-19, pan=.42)),
+            (1.32, "mallet", dict(freq=hz_note("D", 5), length=2.4, gain=-20, pan=.58)),
+        ]
+
+    def frame(self, t):
+        d = self.duration
+        soft = ease_io(t / .9) * (1 - ease_io((t - (d - .9)) / .9))
+        f = Image.blend(self.still, self.soft, soft) if soft > 0 else self.still.copy()
+        show = ease_out((t - .95) / .9) * (1 - ease_io((t - (d - 1.35)) / .55))
+        if show <= 0:
+            return f
+        mark = draw_mark(150, (1, 1, 1), 1.0, (1, 1), 1.0, ((t - 1.2) / 1.0) if 0 < (t - 1.2) / 1.0 < 1 else None, 0)
+        rise = 1 - ease_out((t - .95) / 1.1)
+        paste_center(f, mark, W / 2, H / 2 - 70 + 18 * rise, alpha=show, scale=.92 + .08 * (1 - rise))
+        layer = Image.new("RGBA", (W, H))
+        dr = ImageDraw.Draw(layer)
+        p = ease_out((t - 1.25) / 1.1)
+        if p > 0:
+            text_tracked(dr, (W / 2, H / 2 + 76 + 10 * (1 - p)), "Roof Review Studio", self.name_font,
+                         TEXT + (round(255 * p * show),), tracking=16 * (1 - p) ** 2)
+        f.paste(layer, (0, 0), layer)
+        return f
+
+
 def hz_note(name, octave):
     names = "C C# D D# E F F# G G# A A# B".split()
     return 440.0 * 2 ** ((names.index(name) + 12 * (octave + 1) - 69) / 12)
@@ -302,18 +338,19 @@ class ExportCard:
         self.title = font("Inter:style=SemiBold", 26)
         self.caption = font("Inter:style=Regular", 20)
         self.cw, self.ch = 1180, 112 + len(self.rows) * 38
-        self.cues = [(0.05, "whoosh", dict(length=.6, f0=500, f1=2200, gain=-24, q=2.4, shape=.4))]
-        self.cues += [(.38 + i * .055, "tick", dict(freq=3200 + 90 * i, gain=-31, pan=.5)) for i in range(0, len(self.rows), 2)]
+        self.cues = [(0.05, "air", dict(length=.7, f0=400, f1=1400, gain=-24, width=1.1, shape=.4))]
+        self.cues += [(.38 + i * .055, "tap", dict(freq=560 + 20 * i, gain=-32, pan=.5)) for i in range(0, len(self.rows), 2)]
 
     def frame(self, t):
         colors = {"key": TEXT_2, "head": TEXT, "val": TEXT, "hole": ICE, "dim": SOFT}
-        b = ease_out(t / .5)
+        leave = ease_io((t - (self.duration - .8)) / .8)
+        b = ease_out(t / .5) * (1 - leave)
         frame = Image.blend(self.background, self.blurred, b)
-        p = spring((t - .08) / .6, 1.0)
+        p = spring((t - .08) / .6, 1.0) * (1 - leave)
         if p > 0:
             cw, ch = self.cw, self.ch
             x = round(W / 2 - cw / 2)
-            y = round(H / 2 - ch / 2 + 60 * (1 - p))
+            y = round(H / 2 - ch / 2 + 60 * (1 - p) + 50 * leave)
             y0 = max(0, y)
             region = frame.crop((x, y0, x + cw, y0 + ch)).filter(ImageFilter.GaussianBlur(20))
             region = Image.blend(region, Image.new("RGB", region.size, (16, 19, 22)), .55)

@@ -10,9 +10,11 @@ subtitle track, a second master with burned-in captions, the English SRT, the
 mixed audio, a poster frame and SHOT_LIST.md with the final timings.
 
 Every picture of the editor is a real screen capture. The renderer adds camera moves
-(scale and drift over the captured frames), the line-to-curve match between the hall
-and the tank, the reveal of the first line, the export card, the logo and credits, and
-places every sound effect on the capture's own action times.
+(scale and drift over the captured frames, and the opening push assembled from stills the
+editor drew at thirteen scales), a shallow depth of field in the opening, the reveal of the
+first line, the line-to-curve match between the hall and the tank, the title, the export
+card, the lineup of the three tiles, the logo and credits, and places every sound effect on
+the capture's own action times.
 """
 import argparse
 import json
@@ -177,101 +179,221 @@ class Shot:
         pass
 
 
+# The notes points and anchors land on: D major pentatonic, rising.
+PENTA = [("D", 4), ("E", 4), ("F#", 4), ("A", 4), ("B", 4), ("D", 5), ("E", 5)]
+
+
 def pan_of(x):
     return clamp(.12 + .76 * x / W)
 
 
-class Macro(Shot):
-    """Extreme close-up of the stepped mask; one clean line draws across it; the controls
-    arrive and the camera pulls back to the whole roof in the editor."""
+class Opening(Shot):
+    """The cold open. The hall from above in Image view with the controls hidden; the model's mask
+    dissolves in as the Overlay; the camera pushes in to the roof's north-west wall, where the mask's
+    edge shows as a fine staircase under a shallow depth of field; one clean line draws along it;
+    the controls return and the view pulls back to the whole roof in the editor.
+
+    The push is made from stills the editor drew at thirteen scales along one path (see the
+    opening take): every frame uses the closest still that covers the view, so nothing is ever
+    enlarged by more than a few per cent and the picture stays the editor's own pixels."""
 
     def __init__(self, cap, p):
         super().__init__()
-        self.cap = cap
-        self.stairs = still(cap.path, cap.t("hold-stairs") + p["stairs_still"])
+        self.cap, self.p = cap, p
+        self.A = np.array(cap.data("wide-image")["anchor"], float)
+        self.image = still(cap.path, cap.t("wide-image") + .6)
+        self.stills = []
+        k = 0
+        while f"still-{k}" in cap.marks:
+            d = cap.data(f"still-{k}")
+            self.stills.append((still(cap.path, cap.t(f"still-{k}") + .12), d["scale"], np.array(d["center"], float)))
+            k += 1
+        self.s0, self.s1 = self.stills[0][1], self.stills[-1][1]
+        self.c0, self.c1 = self.stills[0][2], self.stills[-1][2]
+        self.stairs = still(cap.path, cap.t("hold-stairs") + .5)
         self.line = still(cap.path, cap.t("hold-line") + .6)
-        self.a, self.draw, self.hold = p["stairs_hold"], p["draw"], p["line_hold"]
-        self.b = self.a + self.draw + self.hold
+        # Timing.
+        self.t_overlay = p["overlay_at"]
+        self.t_push, self.push = p["push_at"], p["push"]
+        self.t_draw = self.t_push + self.push + p["settle"]
+        self.draw = p["draw"]
+        self.t_cut = self.t_draw + self.draw + p["line_hold"]
         self.src0 = cap.t("reveal") - p["pre_reveal"]
         self.src1 = cap.t("hold-hall") + p["tail"]
-        self.duration = self.b + (self.src1 - self.src0)
+        self.duration = self.t_cut + (self.src1 - self.src0)
         self.reader = None
+        # The accepted wall, in native pixels, from its screen position in the close-up.
         info = cap.data("hold-line")
-        s, e = np.array(info["start"]), np.array(info["end"])
+        to_native = lambda q: self.c1 + (np.array(q, float) - self.A) / self.s1
+        self.wall = (to_native(info["start"]), to_native(info["end"]))
+        s, e = np.array(info["start"], float), np.array(info["end"], float)
         self.dir = (e - s) / np.linalg.norm(e - s)
         self.origin = s
-        # The line is exactly the pixels that changed between the two stills.
         a = np.asarray(self.stairs, np.int16)
         b = np.asarray(self.line, np.int16)
-        mask = (np.abs(a - b).sum(axis=2) > 24).astype(np.uint8) * 255
-        self.mask = Image.fromarray(mask).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(.8))
+        changed = (np.abs(a - b).sum(axis=2) > 24)
         yy, xx = np.mgrid[0:H, 0:W]
         self.proj = (xx - s[0]) * self.dir[0] + (yy - s[1]) * self.dir[1]
-        on = mask > 0
-        self.pmin, self.pmax = float(self.proj[on].min()), float(self.proj[on].max())
-        glow = Image.fromarray(mask).filter(ImageFilter.GaussianBlur(10))
-        self.glow = np.asarray(glow, np.float32) / 255
-        self.focus = (1000.0, 578.75)
-        self.picture = ("Extreme close-up of the stepped mask at 2356 %. One clean line draws across the steps, "
-                        "the controls slide in and the camera pulls back to the whole hall roof in Mask view.")
-        # Sound on the picture.
-        self.cue(0.0, "whoosh", length=4.2, f0=60, f1=260, q=1.2, shape=.6, gain=-22)
-        self.cue(self.a - .02, "swish", length=self.draw + .2, gain=-4, pan=.2, pan_end=.8)
-        self.cue(self.a + self.draw - .05, "chime", freq=note("A", 5), length=3.4, gain=-10, pan=.78)
-        self.cue(self.a + self.draw - .05, "pluck", freq=note("E", 6), gain=-16, pan=.8)
-        reveal = self.b + (cap.t("reveal") - self.src0)
+        across = np.abs((xx - s[0]) * -self.dir[1] + (yy - s[1]) * self.dir[0])
+        main = changed & (across < 16)
+        soft = lambda m, r: np.asarray(Image.fromarray(m.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(3))
+                                       .filter(ImageFilter.GaussianBlur(r)), np.float32) / 255
+        self.main = soft(main, .8)
+        self.rest = soft(changed & ~main, .8)
+        self.pmin, self.pmax = float(self.proj[main].min()), float(self.proj[main].max())
+        self.glow = soft(main, 9)
+        r = np.hypot((xx - W / 2) / (W / 2), (yy - H / 2) / (H / 2))
+        self.vignette = (1 - .2 * np.clip(r / 1.2, 0, 1) ** 2.2)[..., None].astype(np.float32)
+        self.picture = ("Cold open. The assembly hall from above in Image view, controls hidden; the model's mask dissolves in "
+                        "as the Overlay; a slow push to the roof's north-west wall at 718 %, where the mask edge reads as a fine "
+                        "staircase under a shallow depth of field; one clean line draws along it; the controls return and the "
+                        "view pulls back to the whole roof.")
+        self._cues()
+
+    # ---- sound ------------------------------------------------------------------------
+    def _cues(self):
+        cap = self.cap
+        self.cue(0.0, "air", length=5.0, f0=120, f1=320, width=1.4, shape=.6, gain=-24)
+        self.cue(self.t_overlay - .1, "air", length=1.6, f0=300, f1=700, width=1.2, shape=.45, gain=-25, pan=.45, pan_end=.6)
+        self.cue(self.t_overlay + .15, "bell", freq=note("A", 3), length=4.0, gain=-22, pan=.5)
+        self.cue(self.t_push, "air", length=self.push + .4, f0=140, f1=520, width=1.5, shape=.75, gain=-23)
+        self.cue(self.t_draw - .02, "draw", length=self.draw + .2, gain=-9, pan=.3, pan_end=.7)
+        self.cue(self.t_draw + self.draw - .05, "bell", freq=note("A", 4), length=3.8, gain=-14, pan=.62)
+        self.cue(self.t_draw + self.draw - .05, "mallet", freq=note("E", 5), length=2.0, gain=-21, pan=.64)
+        reveal = self.t_cut + (cap.t("reveal") - self.src0)
         for key, delay, x in (("tile", 0, 180), ("rail", .07, 40), ("views", .05, 960), ("history", .12, 1560),
                               ("output", .15, 1780), ("zoom", .18, 1800), ("readout", .21, 1600)):
-            self.cue(reveal + delay + .05, "tick", freq=2900 + 160 * delay * 10, gain=-30, pan=pan_of(x))
-        pull = self.b + (cap.t("pullback") - self.src0)
-        self.cue(pull, "whoosh", length=2.6, f0=2600, f1=260, q=1.8, shape=.3, gain=-19)
-        self.cue(pull + .1, "sub_drop", length=2.2, gain=-16)
-        self.cue(self.b + (cap.t("fit") - self.src0) + .05, "thump", freq=62, gain=-21)
+            self.cue(reveal + delay + .05, "tap", freq=560 + 30 * delay * 10, gain=-31, pan=pan_of(x))
+        pull = self.t_cut + (cap.t("pullback") - self.src0)
+        self.cue(pull, "air", length=2.4, f0=1400, f1=220, width=1.3, shape=.3, gain=-21)
+        self.cue(pull + .1, "sub_drop", length=2.2, gain=-17)
+        self.cue(self.t_cut + (cap.t("fit") - self.src0) + .05, "thump", freq=62, gain=-22)
 
-    def camera_scale(self, t):
-        if t < self.a + self.draw:
-            return 1.0 + .1 * ease_io(t / (self.a + self.draw))
-        return 1.1 - .1 * ease_io5((t - self.a - self.draw) / self.hold)
+    # ---- the camera -------------------------------------------------------------------
+    def base_scale(self, t):
+        """The editor scale the camera is at: still during the wide shot, then the push."""
+        if t < self.t_push:
+            return self.s0
+        u = ease_io((t - self.t_push) / self.push)
+        return self.s0 * (self.s1 / self.s0) ** u
 
+    def crop(self, t):
+        """A little extra magnification that keeps the canvas margin out of the frame and
+        breathes in slowly over the wide shot; it is given back as the controls return."""
+        if t < self.t_push:
+            return 1.035 + .035 * ease_io(t / self.t_push)
+        if t < self.t_cut:
+            return 1.07 + .05 * ease_io((t - self.t_push) / self.push)
+        return 1.12 - .12 * ease_io((t - self.t_cut - .1) / 1.1)
+
+    def center(self, b):
+        u = math.log(b / self.s0) / math.log(self.s1 / self.s0)
+        return self.c0 + (self.c1 - self.c0) * u
+
+    def dof(self, t):
+        if t < self.t_cut:
+            return .2 * ease_io(t / 6) + .8 * ease_io((t - self.t_push - 1.5) / (self.push - 1.0))
+        return 1 - ease_io((t - self.t_cut) / .6)
+
+    def _view(self, sources, sv, c):
+        """Draw the virtual view (scale sv, native centre c) from the best covering still."""
+        need = np.array([self.A[0] / sv, self.A[1] / sv, (W - self.A[0]) / sv, (H - self.A[1]) / sv])
+        best, slack = 0, 0.0
+        for j, (img, sc, cc) in enumerate(sources):
+            if sc > sv * 1.0001:
+                break
+            have = np.array([self.A[0] / sc, self.A[1] / sc, (W - self.A[0]) / sc, (H - self.A[1]) / sc])
+            shift = np.array([c[0] - cc[0], c[1] - cc[1], cc[0] - c[0], cc[1] - c[1]])
+            room = float((have - need - shift).min())
+            if room >= 0:
+                best, slack = j, room
+        def render(j):
+            img, sc, cc = sources[j]
+            focus = tuple(self.A + (c - cc) * sc)
+            return camera(img, sv / sc, focus, tuple(self.A))
+        out = render(best)
+        w = clamp(slack / 3.0)
+        if best > 0 and w < 1:
+            out = Image.blend(render(best - 1), out, w)
+        return out
+
+    def _finish(self, img, t, sv, c, amount, vignette=1.0):
+        if amount > .01:
+            a = self.A + (self.wall[0] - c) * sv
+            b = self.A + (self.wall[1] - c) * sv
+            d = (b - a) / np.linalg.norm(b - a)
+            yy, xx = np.ogrid[0:H, 0:W]
+            dist = np.abs((xx - a[0]) * -d[1] + (yy - a[1]) * d[0])
+            w = np.clip((dist - 70) / 330, 0, 1) ** 1.3 * amount
+            sharp = np.asarray(img, np.float32)
+            soft = np.asarray(img.filter(ImageFilter.GaussianBlur(6)), np.float32)
+            img = sharp * (1 - w[..., None]) + soft * w[..., None]
+        else:
+            img = np.asarray(img, np.float32)
+        if vignette > 0:
+            img = img * (1 - vignette * (1 - self.vignette))
+        return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+
+    # ---- frames -----------------------------------------------------------------------
     def frame(self, t):
-        if t < self.b:
-            if t < self.a:
-                img = self.stairs
-            elif t < self.a + self.draw:
-                img = self._drawing((t - self.a) / self.draw)
+        if t >= self.t_cut:
+            return self._footage(t)
+        b = self.base_scale(t)
+        k = self.crop(t)
+        sv, c = b * k, self.center(b)
+        if t < self.t_push:
+            mix = ease_io((t - self.t_overlay) / self.p["overlay"])
+            sources = [(self.image, self.s0, self.c0)]
+            img = self._view(sources, sv, c)
+            if mix > 0:
+                img = Image.blend(img, self._view(self.stills[:1], sv, c), mix)
+        elif t < self.t_draw:
+            img = self._view(self.stills, sv, c)
+        else:
+            if t < self.t_draw + self.draw:
+                close = self._drawing((t - self.t_draw) / self.draw)
             else:
-                img = self._landed(t - self.a - self.draw)
-            img = camera(img, self.camera_scale(t), self.focus)
-            focus = 1 - ease_out(t / 1.8)
-            if focus > 0:
-                img = img.filter(ImageFilter.GaussianBlur(10 * focus))
-            return black(img, 1 - ease_io(t / 1.4))
+                close = self._landed(t - self.t_draw - self.draw)
+            img = camera(close, k, tuple(self.A))
+        img = self._finish(img, t, sv, c, self.dof(t))
+        blur = 7 * (1 - ease_out(t / 2.6))
+        if blur > .3:
+            img = img.filter(ImageFilter.GaussianBlur(blur))
+        return black(img, 1 - ease_io(t / 2.2))
+
+    def _footage(self, t):
         if self.reader is None:
             self.reader = Reader(self.cap.path, self.src0)
-        return self.reader.at(self.src0 + t - self.b)
+        img = self.reader.at(self.src0 + t - self.t_cut)
+        k = self.crop(t)
+        img = camera(img, k, tuple(self.A))
+        fade = 1 - ease_io((t - self.t_cut) / 1.2)
+        if fade > 0:
+            img = self._finish(img, t, self.s1 * k, self.c1, self.dof(t), fade)
+        return img
 
     def _drawing(self, u):
         head = lerp(self.pmin - 40, self.pmax + 40, ease_io(u))
-        m = np.clip((head - self.proj) / 28 + .5, 0, 1) * (np.asarray(self.mask, np.float32) / 255)
+        m = np.clip((head - self.proj) / 28 + .5, 0, 1) * self.main
         a = np.asarray(self.stairs, np.float32)
         b = np.asarray(self.line, np.float32)
         out = a * (1 - m[..., None]) + b * m[..., None]
-        # Bloom at the head and a short bright tail behind it.
         hx, hy = self.origin + self.dir * head
         yy, xx = np.ogrid[0:H, 0:W]
-        dist2 = (xx - hx) ** 2 + (yy - hy) ** 2
-        bloom = np.exp(-dist2 / (2 * 46 ** 2)) * .85
-        tail = np.clip(1 - (head - self.proj) / 320, 0, 1) * (self.proj <= head) * self.glow * 1.6
-        light = np.clip(bloom + tail, 0, 1.4)[..., None] * np.array([95, 240, 180], np.float32)
-        out = out + light * .9
+        bloom = np.exp(-((xx - hx) ** 2 + (yy - hy) ** 2) / (2 * 40 ** 2)) * .55
+        tail = np.clip(1 - (head - self.proj) / 300, 0, 1) * (self.proj <= head) * self.glow * 1.2
+        light = np.clip(bloom + tail, 0, 1.2)[..., None] * np.array(cards.JADE, np.float32)
+        out = out + light * .75
         return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
     def _landed(self, dt):
-        pulse = math.exp(-dt / .35) * .9
-        if pulse < .02:
-            return self.line
+        a = np.asarray(self.stairs, np.float32)
         b = np.asarray(self.line, np.float32)
-        out = b + (self.glow * pulse)[..., None] * np.array([95, 240, 180], np.float32)
+        rest = ease_io(dt / .8) * self.rest
+        m = np.maximum(self.main, rest)
+        out = a * (1 - m[..., None]) + b * m[..., None]
+        pulse = math.exp(-dt / .4) * .7
+        out = out + (self.glow * pulse)[..., None] * np.array(cards.JADE, np.float32)
         return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
     def last(self):
@@ -317,8 +439,8 @@ class Bridge(Shot):
         self.hall_focus = tuple(self.line.mean(axis=0))
         self.tank_focus = tuple(self.arc.mean(axis=0))
         self.picture = "Match move: the hall's accepted edge carries the camera to the storage tanks and bends into the tank's curved edge."
-        self.cue(0.05, "whoosh", length=self.duration * .95, f0=400, f1=2600, q=2.4, shape=.55, gain=-13, pan=.5, pan_end=.6)
-        self.cue(self.duration * .62, "pluck", freq=note("F#", 5), gain=-21, pan=.58)
+        self.cue(0.05, "air", length=self.duration * .95, f0=320, f1=1500, width=1.2, shape=.55, gain=-17, pan=.45, pan_end=.6)
+        self.cue(self.duration * .62, "mallet", freq=note("F#", 4), length=1.6, gain=-21, pan=.58)
 
     def frame(self, t):
         u = t / self.duration
@@ -448,15 +570,15 @@ class TanksProposal(Footage):
         self.relay_times = seen
         for i, (when, (x, y)) in enumerate(zip(seen, relays)):
             if when is not None:
-                self.cue(self.at_source(when), "pluck", freq=note(["D", "E", "F#", "A", "B", "D", "E"][i], 5 + (i >= 5)),
-                         length=1.0, gain=-21, pan=pan_of(x), bright=.8)
+                n, o = PENTA[i]
+                self.cue(self.at_source(when), "mallet", freq=note(n, o), length=1.2, gain=-21, pan=pan_of(x), bright=.8)
         self.cue(self.at_source(click), "press", gain=-20, pan=pan_of(relays[3][0]))
         adopt = self.at_mark("adopt")
-        self.cue(adopt, "tick", freq=2000, gain=-24, pan=.5)
-        self.cue(adopt + .02, "whoosh", length=1.0, f0=900, f1=3600, q=2.6, shape=.55, gain=-19, pan=.35, pan_end=.65)
-        self.cue(adopt + .62, "chime", freq=note("D", 6), length=3.0, gain=-19, pan=.5)
+        self.cue(adopt, "tap", freq=560, gain=-26, pan=.5)
+        self.cue(adopt + .02, "air", length=1.0, f0=400, f1=1500, width=1.1, shape=.55, gain=-21, pan=.35, pan_end=.65)
+        self.cue(adopt + .62, "bell", freq=note("D", 4), length=3.4, gain=-17, pan=.5)
         self.cue(adopt + .62, "thump", freq=73, gain=-24)
-        self.cue(self.at_mark("dismiss"), "tick", freq=1700, gain=-28, pan=.5)
+        self.cue(self.at_mark("dismiss"), "tap", freq=520, gain=-30, pan=.5)
 
 
 class TanksDraw(Footage):
@@ -467,16 +589,15 @@ class TanksDraw(Footage):
         clicks = cap.clicks[1:]
         tool = clicks[0]
         self.cue(self.at_source(tool), "press", gain=-19, pan=.06)
-        self.cue(self.at_source(tool) + .03, "pop", freq=520, gain=-24, pan=.08)
-        scale = ["D", "E", "F#", "A", "B", "D", "E"]
+        self.cue(self.at_source(tool) + .03, "mallet", freq=note("A", 3), length=1.0, gain=-24, pan=.08)
         for i, c in enumerate(clicks[1:8]):
             x = cap.data(f"point-{i}")["at"][0]
             self.cue(self.at_source(c), "press", gain=-21, pan=pan_of(x))
-            self.cue(self.at_source(c) + .07, "pluck", freq=note(scale[i], 5 + (i >= 5)), length=.9, gain=-22,
-                     pan=pan_of(x), bright=.7)
+            n, o = PENTA[i]
+            self.cue(self.at_source(c) + .07, "mallet", freq=note(n, o), length=1.1, gain=-22, pan=pan_of(x), bright=.7)
         fin = self.at_mark("finish")
-        self.cue(fin, "tick", freq=2200, gain=-24, pan=.7)
-        self.cue(fin + .05, "chime", freq=note("A", 5), length=2.6, gain=-21, pan=.7)
+        self.cue(fin, "tap", freq=560, gain=-27, pan=.7)
+        self.cue(fin + .05, "bell", freq=note("A", 4), length=3.0, gain=-19, pan=.7)
 
 
 class Views(Shot):
@@ -498,8 +619,7 @@ class Views(Shot):
         for start, cap, a, b, _ in self.parts:
             clicks = [c for c in cap.clicks if a <= c < b]
             for c in clicks:
-                self.cue(start + c - a + .05, "slide", length=.3, up=True, gain=-21, pan=.5)
-                self.cue(start + c - a, "tick", freq=2600, gain=-27, pan=.5)
+                self.cue(start + c - a + .02, "slide", length=.34, up=True, gain=-21, pan=.5)
 
     def frame(self, t):
         for start, cap, a, b, cam in reversed(self.parts):
@@ -525,12 +645,13 @@ class Glass(Footage):
     def __init__(self, cap, p):
         super().__init__(cap, p, "Image view at 295 %: the bright roof, the trees and the dark margin slide under the "
                                  "controls; the glass turns light or dark with what is beneath it and keeps its labels legible.")
-        self.cue(self.at_mark("pan-away"), "whoosh", length=2.8, f0=300, f1=900, q=1.4, shape=.5, gain=-26, pan=.4, pan_end=.65)
-        self.cue(self.at_mark("pan-back"), "whoosh", length=3.0, f0=900, f1=300, q=1.4, shape=.5, gain=-26, pan=.65, pan_end=.4)
-        # A glint whenever the view control's glass changes appearance.
+        self.cue(self.at_mark("pan-away"), "air", length=2.8, f0=240, f1=700, width=1.4, shape=.5, gain=-26, pan=.4, pan_end=.65)
+        self.cue(self.at_mark("pan-back"), "air", length=3.0, f0=700, f1=240, width=1.4, shape=.5, gain=-26, pan=.65, pan_end=.4)
+        # A soft note whenever the view control's glass changes appearance: higher as it turns light.
         flips = self.flips(cap, self.timeline.parts[0][2], self.timeline.parts[-1][3])
-        for t in flips:
-            self.cue(self.at_source(t), "shimmer", length=.7, gain=-27, pan=.5)
+        for i, t in enumerate(flips):
+            self.cue(self.at_source(t), "mallet", freq=note(*(("A", 4) if i % 2 == 0 else ("E", 4))), length=1.6, gain=-25,
+                     pan=.5, bright=.5)
 
     @staticmethod
     def flips(cap, start, end):
@@ -557,7 +678,7 @@ class Carousel(Shot):
         self.duration = p["duration"]
         self.base = cards.backdrop(40)
         self.picture = "Transition: the editor steps back into a floating card, slides left, and the courtyard card slides in."
-        self.cue(.2, "whoosh", length=self.duration - .2, f0=500, f1=1800, q=2.0, shape=.5, gain=-21, pan=.75, pan_end=.25)
+        self.cue(.2, "air", length=self.duration - .2, f0=360, f1=1300, width=1.2, shape=.5, gain=-21, pan=.75, pan_end=.25)
 
     def card(self, img, scale, x):
         w, h = round(W * scale), round(H * scale)
@@ -595,20 +716,20 @@ class Courtyard(Footage):
                                  "accepts: outline and hole saved together. Undo and redo with their own motion; Export.")
         clicks = cap.clicks
         hole = cap.data("select-hole")["at"]
-        self.cue(self.at_mark("trace"), "shimmer", length=.8, gain=-27, pan=.5)
-        self.cue(self.at_mark("trace"), "tick", freq=2400, gain=-27, pan=.07)
+        self.cue(self.at_mark("trace"), "air", length=.9, f0=300, f1=900, width=1.2, shape=.45, gain=-26, pan=.5)
+        self.cue(self.at_mark("trace"), "tap", freq=600, gain=-29, pan=.07)
         self.cue(self.at_source(clicks[0]), "press", gain=-20, pan=pan_of(hole[0]))
         adopt = self.at_source(clicks[1])
         self.cue(adopt, "press", gain=-19, pan=.45)
-        self.cue(adopt + .02, "whoosh", length=1.0, f0=900, f1=3600, q=2.6, shape=.55, gain=-19, pan=.35, pan_end=.65)
-        self.cue(adopt + .62, "chime", freq=note("F#", 5), length=3.0, gain=-19, pan=.5)
+        self.cue(adopt + .02, "air", length=1.0, f0=400, f1=1500, width=1.1, shape=.55, gain=-21, pan=.35, pan_end=.65)
+        self.cue(adopt + .62, "bell", freq=note("F#", 4), length=3.4, gain=-17, pan=.5)
         self.cue(adopt + .62, "thump", freq=73, gain=-24)
-        self.cue(self.at_source(clicks[2]), "tick", freq=1700, gain=-26, pan=.55)
+        self.cue(self.at_source(clicks[2]), "tap", freq=540, gain=-28, pan=.55)
         self.cue(self.at_mark("undo", .02), "rewind", gain=-20, pan=.5)
         self.cue(self.at_mark("redo", .02), "forward", gain=-20, pan=.5)
         ex = self.at_source(clicks[3])
         self.cue(ex, "press", gain=-19, pan=.85)
-        self.cue(ex + .05, "chime", freq=note("A", 5), length=2.4, gain=-22, pan=.8)
+        self.cue(ex + .05, "bell", freq=note("A", 4), length=3.0, gain=-21, pan=.8)
 
 
 class Card(Shot):
@@ -624,29 +745,179 @@ class Card(Shot):
         return self.scene.frame(t)
 
 
+class Shapes(Footage):
+    """Back on the tanks: a glide down to the flat roof, a polygon in four clicks, phase contrast,
+    and the magnetic lasso round the small tank."""
+
+    def __init__(self, cap, p):
+        super().__init__(cap, p, "The view glides down to the flat roof and the small tank. The Polygon tool springs out as a "
+                                 "jade flag; four clicks and Enter save the flat roof. Phase contrast turns the image into "
+                                 "light edges; the Magnetic lasso, a violet flag, follows the small tank's rim from anchor to "
+                                 "anchor; Enter saves it and phase contrast turns off.")
+        clicks = cap.clicks
+        self.cue(self.at_mark("pan"), "air", length=1.9, f0=260, f1=620, width=1.3, shape=.5, gain=-25, pan=.6, pan_end=.4)
+        self.cue(self.at_mark("zoom"), "tap", freq=600, gain=-30, pan=.5)
+        tool = self.at_source(clicks[0])
+        self.cue(tool, "press", gain=-21, pan=.06)
+        self.cue(tool + .04, "mallet", freq=note("D", 4), length=1.2, gain=-24, pan=.08)
+        for i, c in enumerate(clicks[1:5]):
+            x = cap.data(f"corner-{i}")["at"][0]
+            n, o = PENTA[i]
+            self.cue(self.at_source(c), "press", gain=-22, pan=pan_of(x))
+            self.cue(self.at_source(c) + .06, "mallet", freq=note(n, o), length=1.2, gain=-23, pan=pan_of(x), bright=.7)
+        close = self.at_mark("close-polygon")
+        self.cue(close, "tap", freq=520, gain=-26, pan=.3)
+        self.cue(close + .05, "bell", freq=note("F#", 4), length=3.0, gain=-19, pan=.3)
+        ph = self.at_mark("phase")
+        self.cue(ph - .05, "air", length=1.4, f0=200, f1=900, width=1.3, shape=.55, gain=-22)
+        self.cue(ph + .25, "bell", freq=note("D", 3), length=4.0, gain=-20, pan=.5)
+        lasso = self.at_source(clicks[5])
+        self.cue(lasso, "press", gain=-21, pan=.06)
+        self.cue(lasso + .04, "mallet", freq=note("A", 3), length=1.2, gain=-24, pan=.08)
+        for i, c in enumerate(clicks[6:12]):
+            x = cap.data(f"anchor-{i}")["at"][0]
+            n, o = PENTA[(i + 2) % len(PENTA)]
+            self.cue(self.at_source(c), "press", gain=-22, pan=pan_of(x))
+            self.cue(self.at_source(c) + .06, "mallet", freq=note(n, o), length=1.2, gain=-23, pan=pan_of(x), bright=.7)
+        done = self.at_mark("close-lasso")
+        self.cue(done, "tap", freq=520, gain=-26, pan=.6)
+        self.cue(done + .05, "bell", freq=note("A", 4), length=3.2, gain=-19, pan=.6)
+        self.cue(self.at_mark("phase-off") - .05, "air", length=1.2, f0=900, f1=260, width=1.3, shape=.4, gain=-24)
+
+
+class Keys(Footage):
+    """The courtyard, accepted; the shortcuts sheet; the studio in Chinese; the controls step aside."""
+
+    def __init__(self, cap, p):
+        super().__init__(cap, p, "The courtyard with its outline and hole saved. ? opens the shortcuts sheet in glass; F6 turns "
+                                 "every label to Chinese and back; \\ hides every control, leaving the roof alone, and brings "
+                                 "them back.")
+        self.cams = p.get("cameras", [])
+        k = self.at_mark("keys")
+        self.cue(k - .02, "tap", freq=600, gain=-29, pan=.5)
+        self.cue(k, "air", length=.8, f0=300, f1=900, width=1.1, shape=.4, gain=-25)
+        self.cue(self.at_mark("keys-off"), "air", length=.6, f0=900, f1=300, width=1.1, shape=.3, gain=-27)
+        for name, freq in (("zh", note("F#", 4)), ("en", note("D", 4))):
+            at = self.at_mark(name)
+            self.cue(at, "tap", freq=580, gain=-29, pan=.9)
+            self.cue(at + .05, "mallet", freq=freq, length=1.4, gain=-23, pan=.85)
+        self.cue(self.at_mark("focus"), "air", length=1.0, f0=800, f1=220, width=1.2, shape=.35, gain=-24)
+        self.cue(self.at_mark("focus-off"), "air", length=1.0, f0=220, f1=800, width=1.2, shape=.6, gain=-25)
+
+    def frame(self, t):
+        img = super().frame(t)
+        src = self.timeline.source(t)
+        for cam in self.cams:
+            a, b = self.cap.resolve(cam["in"]), self.cap.resolve(cam["out"])
+            if a <= src <= b:
+                ramp = min(ease_io((src - a) / cam.get("ease", .8)), ease_io((b - src) / cam.get("ease", .8)))
+                img = camera(img, 1 + (cam["scale"] - 1) * ramp, tuple(cam["focus"]))
+        return img
+
+
+class Lineup(Shot):
+    """The three tiles as they were left, side by side: the last frame shrinks into its place
+    while the other two arrive; a slow drift; the row fades into the logo's backdrop."""
+
+    def __init__(self, tiles, p):
+        super().__init__()
+        self.tiles = [t.convert("RGB") for t in tiles]
+        self.duration = p["duration"]
+        self.base = cards.backdrop(40)
+        self.scale = p.get("scale", .3)
+        self.gap = p.get("gap", 44)
+        self.picture = ("The three tiles side by side as the film left them: the hall with its outline, the tanks with every "
+                        "roof accepted, the courtyard with its hole. A slow drift, then the row fades.")
+        self.cue(.1, "air", length=1.6, f0=700, f1=240, width=1.3, shape=.35, gain=-24)
+        for i, at in enumerate((.75, .95, 1.15)):
+            self.cue(at, "mallet", freq=note(*[("D", 4), ("F#", 4), ("A", 4)][i]), length=2.4, gain=-22, pan=.25 + .25 * i)
+        self.cards = []
+        for img in self.tiles:
+            w, h = round(W * self.scale), round(H * self.scale)
+            small = img.resize((w, h), Image.Resampling.LANCZOS)
+            mask = Image.new("L", (w, h))
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, h - 1), 18, fill=255)
+            self.cards.append((small, mask))
+
+    def slots(self):
+        w = W * self.scale
+        x0 = W / 2 - (3 * w + 2 * self.gap) / 2 + w / 2
+        return [x0 + i * (w + self.gap) for i in range(3)]
+
+    def frame(self, t):
+        d = self.duration
+        f = self.base.copy()
+        drift = 1 + .05 * ease_io(t / d)
+        shrink = ease_io5(t / 1.3)
+        slots = self.slots()
+        fade = ease_io((t - (d - 1.1)) / 1.1)
+        layer = f.copy()
+        for i, (small, mask) in enumerate(self.cards):
+            if i == 2:
+                # The courtyard is the frame we just left: it shrinks from full screen into its slot.
+                s = lerp(1.0, self.scale, shrink) * drift
+                cx = lerp(W / 2, W / 2 + (slots[i] - W / 2) * drift, shrink)
+                cy = H / 2
+                arrive = 1.0
+            else:
+                arrive = ease_io5((t - .35 - .2 * i) / .9)
+                if arrive <= 0:
+                    continue
+                s = self.scale * drift
+                cx = W / 2 + (slots[i] - W / 2) * drift - (1 - arrive) * 160
+                cy = H / 2 + (1 - arrive) * 40
+            w, h = round(W * s), round(H * s)
+            img = self.tiles[i] if s > .6 else small
+            card = img.resize((w, h), Image.Resampling.BILINEAR if s > .6 else Image.Resampling.LANCZOS)
+            m = Image.new("L", (w, h))
+            ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), round(18 * s / self.scale), fill=round(255 * arrive))
+            if s < .9:
+                sh = Image.new("L", (W, H))
+                ImageDraw.Draw(sh).rounded_rectangle((cx - w / 2 + 14, cy - h / 2 + 30, cx + w / 2 - 14, cy + h / 2 + 34),
+                                                     30, fill=round(140 * arrive))
+                layer = Image.composite(Image.new("RGB", (W, H)), layer, sh.filter(ImageFilter.GaussianBlur(26)))
+            layer.paste(card, (round(cx - w / 2), round(cy - h / 2)), m)
+        if fade > 0:
+            layer = Image.blend(layer, f, fade)
+        return layer
+
+
 # ---- the film ----------------------------------------------------------------------------
 def build(project, captures):
-    cap = {n: Capture(captures, n) for n in ("macro", "tanks", "views", "views_close", "glass", "courtyard")}
-    P = {s["id"]: s for s in project["shots"]}
+    names = ("opening", "tanks", "shapes", "views", "views_close", "glass", "courtyard", "keys")
+    cap = {n: Capture(captures, n) for n in names}
+    P = {s["id"]: s["params"] for s in project["shots"]}
     shots = []
-    macro = Macro(cap["macro"], P["1"]["params"])
-    shots.append(("1", macro))
-    shots.append(("2", Bridge(macro.last(), cap["macro"], cap["tanks"], P["2"]["params"])))
-    shots.append(("3", TanksProposal(cap["tanks"], P["3"]["params"])))
-    shots.append(("4", TanksDraw(cap["tanks"], P["4"]["params"])))
-    shots.append(("5", Views(cap["views"], cap["views_close"], P["5"]["params"])))
-    glass = Glass(cap["glass"], P["6"]["params"])
-    shots.append(("6", glass))
-    court = Courtyard(cap["courtyard"], P["8"]["params"])
+    opening = Opening(cap["opening"], P["1"])
+    shots.append(("1", opening))
+    hall = opening.last()
+    shots.append(("2", Card(cards.TitleCard(hall, P["2"]["duration"]),
+                            "Title: the editor softens and darkens; the mark and the name arrive, then clear.")))
+    shots.append(("3", Bridge(hall, cap["opening"], cap["tanks"], P["3"])))
+    shots.append(("4", TanksProposal(cap["tanks"], P["4"])))
+    shots.append(("5", TanksDraw(cap["tanks"], P["5"])))
+    shapes = Shapes(cap["shapes"], P["6"])
+    shots.append(("6", shapes))
+    shots.append(("7", Views(cap["views"], cap["views_close"], P["7"])))
+    glass = Glass(cap["glass"], P["8"])
+    shots.append(("8", glass))
+    court = Courtyard(cap["courtyard"], P["10"])
     g_end = glass.timeline.source(glass.duration - 1 / FPS)
     c_start = court.timeline.source(0)
-    shots.append(("7", Carousel(still(cap["glass"].path, g_end), still(cap["courtyard"].path, c_start), P["7"]["params"])))
-    shots.append(("8", court))
+    shots.append(("9", Carousel(still(cap["glass"].path, g_end), still(cap["courtyard"].path, c_start), P["9"])))
+    shots.append(("10", court))
     c_end = court.timeline.source(court.duration - 1 / FPS)
-    export = cards.ExportCard(still(cap["courtyard"].path, c_end), captures / "courtyard-export.json", P["9"]["params"]["duration"])
-    shots.append(("9", Card(export, "Export: the frame softens and a glass card rises with lines from the real exported JSON.")))
-    logo = cards.LogoAndCredits(P["10"]["params"]["duration"], P["10"]["params"]["credits_at"])
-    shots.append(("10", Card(logo, "The mark builds: three mask steps rise, the accepted edge draws across them, its two "
+    export = cards.ExportCard(still(cap["courtyard"].path, c_end), captures / "courtyard-export.json", P["11"]["duration"])
+    shots.append(("11", Card(export, "Export: the frame softens and a glass card rises with lines from the real exported JSON, "
+                                     "then settles away.")))
+    keys = Keys(cap["keys"], P["12"])
+    shots.append(("12", keys))
+    tiles = [still(cap["opening"].path, cap["opening"].resolve(P["13"]["hall"])),
+             still(cap["shapes"].path, cap["shapes"].resolve(P["13"]["tanks"])),
+             still(cap["keys"].path, keys.timeline.source(keys.duration - 1 / FPS))]
+    shots.append(("13", Lineup(tiles, P["13"])))
+    logo = cards.LogoAndCredits(P["14"]["duration"], P["14"]["credits_at"])
+    shots.append(("14", Card(logo, "The mark builds: three mask steps rise, the accepted edge draws across them, its two "
                                    "vertices land, the tile forms with a glass sheen and the name settles. Credits.")))
     return shots
 
@@ -747,8 +1018,9 @@ def main():
         cues.append((line, at, at + len(data) / SR))
     sc = project["score"]
     chords = [(starts[c[0]] + c[1], c[2]) for c in sc["chords"]]
-    pulse = [(starts[a] + ao, starts[b] + bo, lvl) for a, ao, b, bo, lvl in sc["pulse"]]
-    music = sound.score(duration, chords, pulse, sc["bpm"], sc["seed"])
+    layers = {name: [(starts[a] + ao, starts[b] + bo, lvl) for a, ao, b, bo, lvl in spans]
+              for name, spans in sc["layers"].items()}
+    music = sound.score(duration, chords, layers, sc["bpm"], sc["seed"])
     k = int(.3 * SR)
     smooth = np.convolve(active, np.hanning(2 * k) / np.hanning(2 * k).sum(), mode="same")
     mix_cfg = project["mix"]
@@ -787,7 +1059,8 @@ def main():
     rows = ["| Shot | Time | Source | Picture |", "| --- | --- | --- | --- |"]
     for sid, shot in shots:
         src = getattr(getattr(shot, "cap", None), "name", None)
-        src = f"captures/{src}.mp4" if src else ("captures/views.mp4 + views_close.mp4" if sid == "5" else "cards.py / render.py")
+        src = f"captures/{src}.mp4" if src else {"7": "captures/views.mp4 + views_close.mp4",
+                                                  "13": "stills from opening, shapes and keys"}.get(sid, "cards.py / render.py")
         rows.append(f"| {sid} | {starts[sid]:05.2f}–{starts[sid] + shot.duration:05.2f} | {src} | {shot.picture} |")
     rows += ["", "| Line | Time | Narration |", "| --- | --- | --- |"]
     rows += [f"| {n} | {a:05.2f}–{b:05.2f} | {line['text']} |" for n, (line, a, b) in enumerate(cues, 1)]

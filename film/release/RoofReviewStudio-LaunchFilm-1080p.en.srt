@@ -1,50 +1,95 @@
 1
-00:00:00,700 --> 00:00:04,982
-Every roof starts as a mask.
-Up close, its edge is a staircase.
+00:00:01,500 --> 00:00:04,353
+Every map of a city is drawn from its roofs.
 
 2
-00:00:07,700 --> 00:00:13,689
-Roof Review Studio finds the one clean line inside it,
-then hands the whole roof to a reviewer.
+00:00:05,600 --> 00:00:08,602
+A model can outline thousands of them in minutes.
 
 3
-00:00:14,898 --> 00:00:20,076
+00:00:09,600 --> 00:00:15,503
+But a model draws in pixels.
+Look closely, and every straight wall becomes a staircase.
+
+4
+00:00:17,900 --> 00:00:21,734
+Roof Review Studio finds the one clean line inside it.
+
+5
+00:00:22,200 --> 00:00:27,335
+Then it puts the whole roof in front of a person,
+to check, to correct, and to accept.
+
+6
+00:00:34,530 --> 00:00:39,708
 Curved roofs keep their curve:
 a start, an end, and every point between, in order.
 
-4
-00:00:20,398 --> 00:00:23,763
+7
+00:00:40,180 --> 00:00:43,545
 Accept it, and the proposal becomes saved geometry.
 
-5
-00:00:24,256 --> 00:00:28,538
+8
+00:00:44,188 --> 00:00:48,470
 Or draw it yourself.
 Each point settles exactly where you place it.
 
-6
-00:00:35,661 --> 00:00:41,330
+9
+00:01:00,293 --> 00:01:06,346
+Flat roofs take a few clicks.
+The active tool always shows its name, its colour and its key.
+
+10
+00:01:09,893 --> 00:01:13,556
+When an edge is hard to see,
+phase contrast brings it forward,
+
+11
+00:01:13,893 --> 00:01:17,386
+and the magnetic lasso follows it,
+from anchor to anchor.
+
+12
+00:01:30,345 --> 00:01:36,014
 Switch views at any zoom. The selection glides,
 and the roof stays exactly where it is.
 
-7
-00:00:45,203 --> 00:00:51,277
+13
+00:01:40,487 --> 00:01:46,561
 The controls are glass. They read the image beneath them,
 and stay legible over light and dark.
 
-8
-00:00:56,138 --> 00:00:57,945
+14
+00:01:51,422 --> 00:01:53,229
 Courtyards keep their holes.
 
-9
-00:01:03,288 --> 00:01:05,138
+15
+00:01:58,572 --> 00:02:00,422
 Every step can be undone.
 
-10
-00:01:06,838 --> 00:01:09,861
+16
+00:02:02,122 --> 00:02:05,145
 And every outline exports in native pixels.
 
-11
-00:01:15,648 --> 00:01:18,629
+17
+00:02:11,703 --> 00:02:13,468
+Every action has a key.
+
+18
+00:02:16,303 --> 00:02:18,729
+The studio speaks English and Chinese.
+
+19
+00:02:20,453 --> 00:02:24,031
+And when you need to look closely,
+the controls step aside.
+
+20
+00:02:27,557 --> 00:02:32,287
+From the first edge to the last tile,
+every outline is one a person has seen.
+
+21
+00:02:37,407 --> 00:02:40,388
 Roof Review Studio.
 Every edge, reviewed.
