@@ -1,0 +1,34 @@
+PASS  Mask view selected from the glass segmented control
+PASS  Wheel zoom reached 11.6x on the diagonal edge
+PASS  overlay: same zoom, centre and screen position for native vertex (87, 233)
+PASS  image: same zoom, centre and screen position for native vertex (87, 233)
+PASS  mask: same zoom, centre and screen position for native vertex (87, 233)
+PASS  Pointer readout reports native pixel (120, 150)
+PASS  Fit restores the whole tile after an eased zoom
+PASS  Hall diagonal selected as a straight proposal edge
+PASS  Adopted hall: one polygon, eight straight edges
+PASS  Line tool: two clicks save a straight line
+PASS  Polygon tool: four vertices closed with Enter
+PASS  Ctrl+Z removes the polygon
+PASS  Ctrl+Y restores it
+PASS  Undo and redo buttons in the glass bar
+PASS  Next tile opens the storage tanks
+PASS  Tank arc selected: curve proposal with seven ordered intermediate points
+PASS  Curve tool + Esc: ends at the final left-click with three ordered intermediate points
+PASS  Curve tool + right-click: commits at the last left-click, not at the right-click position
+PASS  Courtyard inner ring edge selectable
+PASS  Adopted courtyard keeps its interior hole
+PASS  Phase contrast computed and shown (H)
+PASS  Magnetic lasso: four anchors closed with Enter
+PASS  ? opens the shortcut sheet
+PASS  Esc closes the shortcut sheet
+PASS  Ctrl+Tab shows a focus ring on 'prev'
+PASS  Enter activates the focused control
+PASS  F6 switches the interface to Chinese
+PASS  Export keeps the courtyard hole with its building
+PASS  Export lists curve start, ordered relays and end
+PASS  Export in 512 x 512 native pixels
+PASS  Reopened the same project folder
+PASS  Reopen restores the last tile
+PASS  Saved shape counts after reopen: {'whu:train:01-assembly-hall': 3, 'whu:val:02-storage-tanks': 3, 'whu:test:03-courtyard': 2}
+PASS  Source image dimensions unchanged after reopen

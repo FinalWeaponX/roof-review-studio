@@ -10,3 +10,5 @@ build/
 my-review/
 WHU-Annotation/
 *.log
+film/out/
+qa-output/
