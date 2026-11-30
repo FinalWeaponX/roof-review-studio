@@ -238,7 +238,8 @@ class WhuEditorWorkspace:
         sw,sh=self.win.winfo_screenwidth(),self.win.winfo_screenheight()
         w,h=min(round(1440*self.S),round(sw*.9)),min(round(900*self.S),round(sh*.86))
         self.win.geometry(f"{w}x{h}+{max(0,(sw-w)//2)}+{max(0,(sh-h)//2-18)}")
-        self.win.minsize(round(780*self.S),round(540*self.S))
+        # A large chrome scale on a small screen must not push the window past the screen edge.
+        self.win.minsize(min(round(780*self.S),sw-40),min(round(540*self.S),sh-80))
         self.canvas=tk.Canvas(self.win,background=DARK,highlightthickness=0,borderwidth=0,takefocus=True)
         self.canvas.pack(fill="both",expand=True);self._bindings()
         key=preferences.get("item_id")
@@ -548,6 +549,13 @@ class WhuEditorWorkspace:
         return target
 
     # ---- layout ------------------------------------------------------------------
+    def _elide(self,text,size,role,width):
+        """Shorten text with an ellipsis so it fits a measured width."""
+        T=self.type
+        if T.measure(text,size,role)<=width:return text
+        while text and T.measure(text+"…",size,role)>width:text=text[:-1]
+        return text.rstrip()+"…"
+
     def layout(self):
         """Group controls by the reviewer's questions; measure every label so spacing is exact."""
         w,h=self._size();L=self.L;T=self.type;u=self.u
@@ -562,6 +570,19 @@ class WhuEditorWorkspace:
         sub=L("{i} of {n}").format(i=idx+1,n=len(self.items))+"  ·  "+L(self.item["split"].title())
         tw=max(T.measure(title,15,"strong"),T.measure(sub,13))+u(18)
         tw=min(tw,u(150) if compact else u(260));nav=u(34)
+        # Measure all three groups first; on a narrow window the title gives up width, then the
+        # views move off-centre, so nothing overlaps.
+        segs=(("image",L("Image")),("mask",L("Mask")),("overlay",L("Overlay")))
+        widths=[u(46) if compact else u(14+18+8+16)+T.measure(t,15,"strong") for _,t in segs]
+        seg_w=P+sum(widths)+P
+        pw=u(46) if compact else u(14+18+8+16)+T.measure(L("Phase"),15,"strong")
+        group_w=seg_w+(u(10)+pw+2*P if self.layer!="mask" else 0)
+        ew=u(46) if compact else u(12+18+8+16)+T.measure(L("Export"),15,"strong")
+        lw=u(40);kw=u(40)
+        right_w=(P+ew+kw+lw+P)+u(10)+(P+2*u(40)+P)
+        tile_fixed=P+CH+nav+nav+P;gap=u(10)
+        over=M+tile_fixed+tw+gap+group_w+gap+right_w+M-w
+        if over>0:tw=max(u(64),tw-over)
         x=M;X=x+P+CH+nav+tw+nav+P
         panel("tile",x,top,X,bottom)
         self.brand_box=(x+P,top+P,x+P+CH,bottom-P);x+=P+CH
@@ -569,22 +590,19 @@ class WhuEditorWorkspace:
         add("jump",(x,top+P,x+tw,bottom-P),"tile",kind="title",text=title,enabled=not drawing);x+=tw
         add("next",(x,top+P,x+nav,bottom-P),"tile",icon="next",enabled=idx<len(self.items)-1 and not drawing)
         # 2. What am I looking at: the three views stay together at the centre.
-        segs=(("image",L("Image")),("mask",L("Mask")),("overlay",L("Overlay")))
-        widths=[u(46) if compact else u(14+18+8+16)+T.measure(t,15,"strong") for _,t in segs]
-        seg_w=P+sum(widths)+P;begin=w/2-seg_w/2
+        begin=w/2-seg_w/2
+        lo,hi=X+gap,w-M-right_w-gap-group_w
+        begin=max(lo,min(begin,hi)) if lo<=hi else lo
         panel("views",begin,top,begin+seg_w,bottom);left=begin+P
         for (key,title),width in zip(segs,widths):
             add(key,(left,top+P,left+width,bottom-P),"views",kind="segment",icon=key,text="" if compact else title,
                 active=self.layer==key);left+=width
         # Phase contrast only exists for the image views, so it appears beside them only there.
         if self.layer!="mask":
-            pw=u(46) if compact else u(14+18+8+16)+T.measure(L("Phase"),15,"strong")
             x=begin+seg_w+u(10);panel("phase",x,top,x+pw+2*P,bottom)
             add("phase",(x+P,top+P,x+P+pw,bottom-P),"phase",kind="toggle",icon="phase",
                 text="" if compact else L("Phase"),active=self.phase_enabled,color=ICE)
         # 3. Output: export is a labelled action; help and language sit at the end.
-        ew=u(46) if compact else u(12+18+8+16)+T.measure(L("Export"),15,"strong")
-        lw=u(40);kw=u(40)
         X=w-M;x=X-(P+ew+kw+lw+P)
         panel("output",x,top,X,bottom);x+=P
         add("export",(x,top+P,x+ew,bottom-P),"output",kind="button",icon="export",text="" if compact else L("Export"),
@@ -919,10 +937,11 @@ class WhuEditorWorkspace:
         if part.active and part.kind=="icon":color=ink
         cx,cy=(x+X)/2,(y+Y)/2
         if part.kind=="title":
-            self._text(x+u(9),cy-u(8),part.text,15,ink,anchor="w",role="strong")
+            room=X-x-u(18)
+            self._text(x+u(9),cy-u(8),self._elide(part.text,15,"strong",room),15,ink,anchor="w",role="strong")
             idx=self.indices[self.item["item_id"]]
             sub=self.L("{i} of {n}").format(i=idx+1,n=len(self.items))+"  ·  "+self.L(self.item["split"].title())
-            self._text(x+u(9),cy+u(10),sub,13,soft,anchor="w")
+            self._text(x+u(9),cy+u(10),self._elide(sub,13,"text",room),13,soft,anchor="w")
         elif part.icon and part.text:
             pad=u(14) if part.kind in ("segment","toggle") else u(12) if part.kind=="button" else u(16)
             self._icon(part.icon,x+pad+u(9),cy,u(18),color)

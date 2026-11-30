@@ -131,6 +131,7 @@ def courtyard(s, out, export):
     ws = s.ws
     s.key("Right"); s.wait(.5); s.key("Right"); s.wait(.6)
     s.press("overlay", .2); s.wait(.3)
+    s.center_on(240, 236); s.wheel(1, *s.screen(240, 236)); s.wait(.4); s.center_on(240, 236); s.wait(.3)
     s.park(); s.wait(.6)
     s.record(out)
     s.mark("hold"); s.wait(1.0)
@@ -147,13 +148,28 @@ def courtyard(s, out, export):
     s.mark("hold-export"); s.wait(2.2)
 
 
+def glass(s, out):
+    """Bright roof and dark trees slide under the glass controls; the glass answers what is beneath."""
+    s.center_on(250, 250); s.wheel(3, *s.screen(250, 250)); s.wait(.4)
+    s.center_on(250, 250); s.wait(.3)
+    s.park(); s.wait(.6)
+    s.record(out)
+    s.mark("hold"); s.wait(.8)
+    s.mark("pan-away")
+    s.pan((1100, 400), (1350, 780), 2.6); s.wait(.6)
+    s.mark("pan-back")
+    s.pan((1350, 780), (780, 330), 3.0); s.wait(.3)
+    s.park()
+    s.mark("hold-end"); s.wait(1.4)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, default=Path("film/captures"))
-    parser.add_argument("--take", choices=("macro", "tanks", "views", "courtyard"), action="append")
+    parser.add_argument("--take", choices=("macro", "tanks", "views", "courtyard", "glass"), action="append")
     args = parser.parse_args()
     out = args.out.resolve(); out.mkdir(parents=True, exist_ok=True)
-    for name in args.take or ("macro", "tanks", "views", "courtyard"):
+    for name in args.take or ("macro", "tanks", "views", "courtyard", "glass"):
         home = Path(tempfile.mkdtemp(prefix=f"rrs-{name}-"))
         os.environ["XDG_DATA_HOME"] = str(home)
         export = out / "courtyard-export.json"
@@ -164,7 +180,7 @@ def main():
         if name == "courtyard":
             stage.run(lambda s: courtyard(s, video, export))
         else:
-            stage.run(lambda s: {"macro": macro, "tanks": tanks, "views": views}[name](s, video))
+            stage.run(lambda s: {"macro": macro, "tanks": tanks, "views": views, "glass": glass}[name](s, video))
         (out / f"{name}.json").write_text(json.dumps({"take": name, "scale": stage.ws.S, "marks": stage.marks}, indent=1),
                                           encoding="utf8")
         shutil.rmtree(home, ignore_errors=True)
