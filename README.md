@@ -4,6 +4,10 @@ A Windows desktop editor for turning raster building masks into roof outlines th
 
 ![The reference desktop editor reviewing a curved edge on an original, fictional tank roof](assets/editor-preview.jpg)
 
+## Download for Windows
+
+[Download the Windows x64 portable app](https://github.com/FinalWeaponX/roof-review-studio/releases/latest/download/RoofReviewStudio-Windows-x64.zip). Extract the entire ZIP and open `RoofReviewStudio.exe`. The app includes its runtime and three demo tiles for offline review. [Release notes](https://github.com/FinalWeaponX/roof-review-studio/releases/latest)
+
 ## Run the three-tile demo
 
 With 64-bit Python 3.13 and Tk installed, open a terminal in the repository and run:
