@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Roof Review Studio</title>
+  <rect width="128" height="128" rx="24" fill="#143730"/>
+  <g stroke="#a7ebcb" stroke-width="6" stroke-linejoin="round" fill="#143730">
+    <polygon points="14,64 68,38 87,66 30,94"/>
+    <polygon points="40,48 94,22 113,50 56,78"/>
+  </g>
+</svg>

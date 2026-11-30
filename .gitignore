@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/
+build/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+my-review/
+WHU-Annotation/
+*.log
