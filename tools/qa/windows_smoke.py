@@ -119,10 +119,27 @@ def find_window(title, timeout=40):
     return None
 
 
+def log_images(out):
+    import base64
+    import io
+    from PIL import Image
+    for path in sorted(out.rglob("*.png")):
+        buffer = io.BytesIO()
+        Image.open(path).convert("RGB").save(buffer, "JPEG", quality=88)
+        data = base64.b64encode(buffer.getvalue()).decode("ascii")
+        print(f"::group::image {path.relative_to(out).as_posix()}")
+        for i in range(0, len(data), 3000):
+            print("B64 " + data[i:i + 3000])
+        print("::endgroup::", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--out", type=Path, default=Path("smoke"))
+    parser.add_argument("--log-images", action="store_true",
+                        help="also print each screenshot as base64 JPEG in the log, for reviewers who cannot "
+                             "download workflow artifacts")
     args = parser.parse_args()
     out = args.out.resolve(); out.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="rrs-smoke-"))
@@ -165,6 +182,8 @@ def main():
             summary[f"scene_{scale}"]["report"] = json.loads(report.read_text())
     (out / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf8")
     print(json.dumps(summary, indent=1))
+    if args.log_images:
+        log_images(out)
     failed = not summary["launcher_window"] or any(summary[f"scene_{s}"]["returncode"] for s in ("1", "1.5"))
     return 1 if failed else 0
 

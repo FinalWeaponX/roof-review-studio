@@ -134,15 +134,28 @@ class Stage:
         self.t0 = time.monotonic()
         time.sleep(.6)
 
-    def mark(self, label):
-        """Note when an action happens, in seconds from the start of the recording."""
+    def mark(self, label, **data):
+        """Note when an action happens, in seconds from the start of the recording.
+
+        Extra keyword data (for example the screen position of a feature) is kept with
+        the mark so the film renderer can align cuts and sound to it."""
         if self.t0 is not None:
-            self.marks.append((label, round(time.monotonic() - self.t0, 2)))
+            entry = [label, round(time.monotonic() - self.t0, 3)]
+            if data:
+                entry.append(data)
+            self.marks.append(entry)
 
     def stop(self):
         if self.recorder:
             self.recorder.communicate(b"q", timeout=60)
             self.recorder = None
+
+    def park(self):
+        """Move the pointer below the recorded area (run Xvfb taller than 1080 px)."""
+        self.move(self.pointer[0], SIZE[1] + 100, .25)
+        # Without a window manager keyboard focus follows the pointer; pin it to the editor.
+        self.win.after(0, self.ws.canvas.focus_force)
+        time.sleep(.05)
 
     def screenshot(self, path):
         subprocess.run(["import", "-window", "root", str(path)], check=True)

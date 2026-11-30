@@ -40,7 +40,7 @@ SHORTCUTS = (
     ("Tools", (("Select", "V"), ("Polygon", "P"), ("Line", "L"), ("Curve", "C"), ("Magnetic lasso", "G"),
                ("Trace original mask", "A"))),
     ("Views", (("Image / Mask", "M"), ("Cycle views", "Tab"), ("Phase contrast", "H"), ("Fit image", "F"),
-               ("Pan", "Space + drag"))),
+               ("Zoom in / out", "+ / −"), ("Pan", "Space + drag"), ("Hide controls", "\\"))),
     ("Drawing", (("Finish curve", "Esc / right-click"), ("Close polygon", "Enter"), ("Remove last point", "Backspace"))),
     ("Project", (("Undo / Redo", "Ctrl Z / Ctrl Y"), ("Export JSON", "Ctrl E"), ("Previous / next tile", "← / →"),
                  ("Move focus", "Ctrl Tab"), ("Language", "F6"), ("Shortcuts", "?"))),
@@ -50,7 +50,7 @@ TIPS = {"jump": ("Browse tiles", "Ctrl O"), "fit": ("Fit image", "F"), "prev": (
         "redo": ("Redo", "Ctrl Y"), "delete": ("Delete selection", "Del"), "cancel": ("Discard current drawing", ""),
         "phase": ("Phase contrast", "H"), "image": ("Image", "M"), "mask": ("Mask", "M"),
         "overlay": ("Image and mask overlay", "Tab"), "keys": ("Keyboard shortcuts", "?"), "lang": ("Language", "F6"),
-        "minus": ("Zoom out", ""), "plus": ("Zoom in", ""), "dismiss": ("Hide suggestions", "Esc"),
+        "minus": ("Zoom out", "−"), "plus": ("Zoom in", "+"), "dismiss": ("Hide suggestions", "Esc"),
         "finish": ("Finish", "Esc"), "adopt": ("Adopt the selected roof", ""), "adopt_all": ("Adopt every roof", ""),
         "to_straight": ("Make this edge straight", "L"), "to_curve": ("Redraw this edge as a curve", "C"),
         "to_lasso": ("Trace this edge with the lasso", "G"),
@@ -224,7 +224,7 @@ class WhuEditorWorkspace:
         # Motion state.
         self.springs={};self.appearance={};self.glass_cache={};self.slab_photos={};self.sprites={}
         self.drops=[];self.sweeps=[];self.ghosts=[];self.fade=None;self.panel_fade={}
-        self.hover_target=None;self._last_tick=time.monotonic();self.sequence=None;self.sequence_until=0;self.kicks={}
+        self.hover_target=None;self._last_tick=time.monotonic();self.sequence=None;self.sequence_until=0;self.kicks={};self.controls_shown=True;self.reveal=None
         self.S=theme.ui_scale(self.win);self.type=theme.Type(self.win,self.S)
         global FONT
         FONT=self.type.roles["text"][0]
@@ -273,7 +273,9 @@ class WhuEditorWorkspace:
         for key,cmd in {"v":"select","p":"polygon","l":"straight","c":"curve","m":"toggle_layer","f":"fit",
                         "g":"lasso","a":"auto","h":"phase",
                         "Left":"prev","Right":"next","F6":"lang","Delete":"delete","Control-o":"open",
-                        "Control-e":"export","Control-z":"undo","Control-y":"redo","Control-s":"saved"}.items():
+                        "Control-e":"export","Control-z":"undo","Control-y":"redo","Control-s":"saved",
+                        "backslash":"controls","minus":"minus","KP_Subtract":"minus","equal":"plus",
+                        "plus":"plus","KP_Add":"plus"}.items():
             c.bind("<"+key+">",lambda e,action=cmd:self.invoke(action))
         c.bind("<BackSpace>",lambda e:self.backspace())
         c.bind("<Escape>",lambda e:self.escape())
@@ -616,9 +618,60 @@ class WhuEditorWorkspace:
             rw=u(156);self.readout_box=(x-u(10)-rw,Y-BH,x-u(10),Y);panel("readout",*self.readout_box)
         # 6. What comes next: the moment bar changes with the task.
         self._layout_moment(w,h,compact)
+        self._apply_reveal(w,h)
         if self.show_keys:
             kw,kh=u(760),u(118)+u(31)*max(len(rows) for _,rows in SHORTCUTS[:2])+u(31)*max(len(rows) for _,rows in SHORTCUTS[2:])+u(40)
             self.keys_box=(w/2-kw/2,h/2-kh/2,w/2+kw/2,h/2+kh/2);panel("keys_sheet",*self.keys_box,r=u(26))
+
+    REVEAL_ORDER={"tile":0,"views":.05,"phase":.09,"history":.12,"output":.15,"rail":.07,"zoom":.18,
+                  "readout":.21,"moment":.24}
+
+    def reveal_progress(self,key,now=None):
+        """How far a panel has travelled into view: 0 hidden, 1 in place."""
+        if self.reveal is None:return 1.0 if self.controls_shown else 0.0
+        start,target,t0=self.reveal
+        if self.reduced_motion:return target
+        t=(now or time.monotonic())-t0-self.REVEAL_ORDER.get(key,.1)*(1 if target else .4)
+        p=ease_out(t/.55) if target else ease_in_out(t/.32)
+        return start+(target-start)*max(0.0,min(1.0,p))
+
+    def _apply_reveal(self,w,h):
+        """Hidden controls slide off the nearest edge; showing them brings each panel back in turn."""
+        now=time.monotonic()
+        if self.reveal and now-self.reveal[2]>1.0:
+            self.reveal=None
+        if self.controls_shown and self.reveal is None:return
+        offsets={}
+        for panel in self.panels:
+            p=self.reveal_progress(panel.key,now)
+            x,y,X,Y=panel.rect
+            if panel.key=="rail":dx,dy=-(X+self.u(24)),0
+            elif y<h/2:dx,dy=0,-(Y+self.u(24))
+            else:dx,dy=0,(h-y)+self.u(24)
+            offsets[panel.key]=(dx*(1-p),dy*(1-p),p)
+        kept=[]
+        for panel in self.panels:
+            dx,dy,p=offsets[panel.key]
+            if p<=.001:continue
+            x,y,X,Y=panel.rect;panel.rect=(x+dx,y+dy,X+dx,Y+dy);kept.append(panel)
+        self.panels=kept
+        for key,ctrl in list(self.controls.items()):
+            dx,dy,p=offsets.get(ctrl.panel,(0,0,1))
+            if p<=.001:self.controls.pop(key);continue
+            x,y,X,Y=ctrl.box;ctrl.box=(x+dx,y+dy,X+dx,Y+dy)
+        def move(box,key):
+            if box is None:return None
+            dx,dy,p=offsets.get(key,(0,0,1))
+            if p<=.001:return None
+            return (box[0]+dx,box[1]+dy,box[2]+dx,box[3]+dy)
+        self.brand_box=move(self.brand_box,"tile");self.readout_box=move(self.readout_box,"readout")
+        moment=move(self.moment_box,"moment")
+        if moment and self.moment_box:
+            dy=moment[1]-self.moment_box[1]
+            c,st,hi,(a,b,A,B),sw=self.moment_status;self.moment_status=(c,st,hi,(a,b+dy,A,B+dy),sw)
+        self.moment_box=moment
+        if self.reveal:
+            self._snap_motion()
 
     def moment(self):
         """Status, hint and actions for what the reviewer is doing right now."""
@@ -934,6 +987,7 @@ class WhuEditorWorkspace:
                 self._keycap(cx+col_w-u(28),yy,key,ink,dark_cap=self.appearance.get("keys_sheet")=="light",anchor="e",size=13)
 
     def _tooltip(self):
+        if self.reveal:return
         key=self.tip_key
         if not key or key not in self.controls or key!=self.hover or self.toast or self.pressed:return
         if key not in TIPS:return
@@ -952,7 +1006,7 @@ class WhuEditorWorkspace:
         if shortcut:self._keycap(bx+u(12)+tw+u(8),by+bh/2,shortcut,TEXT_2,dark_cap=False)
 
     def _toast(self,now):
-        if not self.toast:return
+        if not self.toast or not self.controls_shown:return
         text,kind,t0=self.toast;u=self.u;w,h=self._size()
         p=1.0 if self.reduced_motion else ease_out((now-t0)/.24)
         tw=self.type.measure(text,15,"medium")
@@ -1003,7 +1057,8 @@ class WhuEditorWorkspace:
         self.drops=[d for d in self.drops if now-d["t0"]<d["life"]]
         self.sweeps=[s for s in self.sweeps if now-s["t0"]<s["life"]]
         self.ghosts=[g for g in self.ghosts if now-g["t0"]<g["life"]]
-        if self.fade:
+        if self.reveal:busy=True
+        if self.fade or self.reveal:
             self.redraw_base();busy=busy or bool(self.fade)
         else:
             if geometry:self.geometry()
@@ -1518,6 +1573,9 @@ class WhuEditorWorkspace:
         if self.focus_key in self.controls and not (self.points or self.edge_target):
             if self.controls[self.focus_key].enabled:self.invoke(self.focus_key)
             return "break"
+        if self.tool=="auto" and not (self.points or self.edge_target):
+            # Enter accepts the roof under review.
+            return self.invoke("adopt") if self.proposal_id else "break"
         return self.finish()
 
     def move_focus(self,direction):
@@ -1688,6 +1746,11 @@ class WhuEditorWorkspace:
                 return self.animate_view(max(.05,min((X-x)/self.raw.width,(Y-y)/self.raw.height)),
                                          (self.raw.width/2,self.raw.height/2),fit=True,duration=.36)
             elif key=="keys":self.show_keys=not self.show_keys
+            elif key=="controls":
+                start=self.reveal_progress("tile") if self.reveal else (1.0 if self.controls_shown else 0.0)
+                self.controls_shown=not self.controls_shown;self.show_keys=False;self.tip_key=None
+                self.reveal=(start,1.0 if self.controls_shown else 0.0,time.monotonic())
+                self._start_animation()
             elif key in ("plus","minus"):return self.zoom(1.25 if key=="plus" else .8)
             elif key=="lang":self.en=not self.en;self.win.title(self.L("Roof Review Studio"))
             elif key=="export" and self.can_leave():self.export()
