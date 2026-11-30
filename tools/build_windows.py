@@ -16,7 +16,7 @@ import PIL
 ROOT = Path(__file__).resolve().parents[1]
 APP_NAME = "RoofReviewStudio"
 APP_MODULES = (
-    "roof_review", "whu_editor_ui", "whu_annotations", "whu_auto_trace",
+    "roof_review", "whu_editor_ui", "whu_ui_theme", "whu_annotations", "whu_auto_trace",
     "whu_edge_tools", "whu_pair_source", "whu_draft_cache", "whu_preprocess", "workflow",
 )
 SAMPLES = {
