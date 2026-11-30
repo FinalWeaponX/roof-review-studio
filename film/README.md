@@ -1,51 +1,73 @@
 # Launch film
 
-A 58-second English launch film for Roof Review Studio, cut from real screen captures of the redesigned desktop editor.
+An 86-second English launch film for Roof Review Studio v0.3.0, cut from real screen captures of the redesigned desktop editor, and a one-minute before-and-after clip of the same edit in v0.2.0 and v0.3.0.
 
 | File | What it is |
 | --- | --- |
 | `release/RoofReviewStudio-LaunchFilm-1080p.mp4` | 1920 × 1080, 30 fps, H.264 High 4.1 + AAC 48 kHz stereo, −16 LUFS, with a soft English subtitle track (mov_text). |
-| `release/RoofReviewStudio-LaunchFilm-1080p.en.srt` | English subtitles, timed to the narration in the final cut. |
-| `release/RoofReviewStudio-LaunchFilm-1080p-poster.jpg` | Poster frame at 8.6 s: the stepped mask with its accepted straight edge. |
-| `release/SHOT_LIST.md` | Final shot list and narration timings, written by the renderer. |
-| `project.json` | The editable timeline: capture in/out points, card durations, narration cues and captions, score settings, poster time. |
-| `captures/` | The three raw 1080p editor takes with action timestamps, and the JSON the editor exported during the courtyard take. |
-| `cards.py`, `score.py`, `render.py`, `vo.py` | Title and export cards, the original score, the renderer and the narration synthesizer. |
+| `release/RoofReviewStudio-LaunchFilm-1080p.en.srt` | English subtitles, timed to the narration as placed in the cut. |
+| `release/RoofReviewStudio-LaunchFilm-1080p-poster.jpg` | Poster frame: the tank's curved edge with its ordered points. |
+| `release/RoofReviewStudio-BeforeAfter-1080p.mp4` | The same edit in v0.2.0 and v0.3.0: one after the other, side by side in sync, then 100 % details of the top bar, tool rail and a curve being drawn. |
+| `release/SHOT_LIST.md` | Final shot list with timings, sources and narration, written by the renderer. |
+| `project.json` | The editable edit list: shots written against each take's action marks, holds, camera moves, narration lines and captions, score chords, mix levels, poster frame. |
+| `captures/` | Six editor takes with their action marks and click times, and the JSON the editor exported during the courtyard take. |
+| `compare/` | The two before-and-after takes and their marks. |
+| `render.py`, `cards.py`, `sound.py`, `vo.py`, `compare.py` | Renderer, logo / credits / export card, sound effects and score, narration synthesizer, before-and-after cut. |
+| `vo/` | The eleven narration lines as WAV. |
 
-`render.py` also writes a version with burned-in captions and the final audio mix; those are not committed.
+`render.py` also writes a master with burned-in captions and the final audio mix; those are not committed.
+
+## The cut
+
+1. **The staircase.** Extreme close-up (2356 %) of a diagonal roof edge in the mask: a staircase of binary pixels. One clean line draws across it, revealed along its length from the frames before and after the reviewer accepts it, with a soft bloom at its head.
+2. **The pull-back.** The controls slide in and the camera pulls back with the editor's own zoom to the whole hall roof in Mask view.
+3. **The bridge.** The camera dives along the accepted edge; the line bends into the storage tank's curve and the tank arrives beneath it.
+4. **The curve.** The reviewer selects the tank's curved edge: its start, end and seven intermediate points appear in order, one note each. Enter accepts it: the solid line sweeps the outline, the corners lock and the roof glows once.
+5. **By hand.** The Curve tool springs out of the rail as an amber flag; seven clicks, each point tightening onto the line with a ring and a numbered tag.
+6. **Views.** Image to Overlay at 700 %, then a close-up of the view control recorded at twice the size: the selection glides while the roof stays anchored. Phase contrast.
+7. **Glass.** Bright roof, trees and the dark margin slide under the controls; the glass turns light or dark with what is beneath it.
+8. **The courtyard.** Trace, select an inner-ring edge, accept the roof with its hole, undo, redo, export; a glass card rises with lines from the real exported JSON.
+9. **The mark.** Three mask steps rise, the accepted edge draws across them, its two vertices land, the tile forms with a glass sheen and the name settles. Credits.
+
+Sound effects are placed on the takes' recorded action times and clicks (and, for the tank's points and the glass, on changes detected in the frames), panned to where each action happens on screen. The score is synthesized: a D-major pad progression with a quiet plucked pulse from the tanks to the export, resolving on the logo.
 
 ## Render again
 
 Requirements: Python 3.11+ with Pillow and NumPy, ffmpeg with libx264 and libass, the Inter and JetBrains Mono fonts installed for fontconfig (`fonts-inter`, `fonts-jetbrains-mono` on Debian and Ubuntu).
 
 ```bash
-python film/render.py --out film/out
+python film/render.py --out film/out                         # film, subtitles, poster, shot list
+python film/render.py --out /tmp/look --only 3 --preview      # one shot, quick look
+python film/compare.py --takes film/compare --out film/out    # before-and-after clip
 ```
 
-Edit `project.json` to retime a shot, change a caption or move a narration line, then render again. To change what is said, edit the `text` of a line and run `film/vo.py` (needs `kokoro-onnx`, `soundfile` and the Kokoro v1.0 model files) before rendering.
+Edit `project.json` to retime a shot, hold a frame, change a camera move, move or rewrite a narration line or change the mix, then render again. To change what is said, edit the `text` (and `caption`) of a line and run `film/vo.py` (needs `kokoro-onnx`, `soundfile` and the Kokoro v1.0 model files) before rendering.
 
 ## Record the editor again
 
-The takes are recorded on Linux under Xvfb. The editor runs in-process; a second thread drives it with real X11 pointer and key events through `xdotool`, so every action goes through the application's own bindings and saved state. Run from the repository root:
+The takes are recorded on Linux under Xvfb. The editor runs in-process; a second thread drives it with real X11 pointer and key events through `xdotool`, so every action goes through the application's own bindings and saved state. The editor is drawn at 125 %, the most common Windows laptop setting.
+
+A software-rendered X server on a shared machine cannot redraw every frame of every animation in real time. The takes therefore run the editor with `ROOF_REVIEW_ANIMATION_SPEED=0.5` (a "slow animations" setting: every animation, and every gesture of the driver, at half speed) and keep every second frame, so the footage plays at the editor's real timing with a new picture on every frame. The 2× close-up of the view control and the macro pull-back use a quarter speed. The before-and-after takes run both versions under the same slowed clock.
 
 ```bash
 sudo apt install xvfb xdotool xcursorgen ffmpeg python3-tk
 python tools/film/make_cursors.py --out /tmp/icons/RRS-Capture
-xvfb-run -s "-screen 0 1920x1080x24" env XCURSOR_PATH=/tmp/icons XCURSOR_THEME=RRS-Capture XCURSOR_SIZE=24 \
-    python tools/film/takes.py --out film/captures
+# see the docstring of tools/film/takes.py for the exact commands per take
+python tools/film/takes.py --help
+python tools/film/before_after.py --help
 ```
 
-Timings move by a few tenths of a second between runs, so check each take's `<take>.json` marks against the in/out points in `project.json`. The captures show the Linux Tk build of the same client, so text is set in Inter rather than Segoe UI. Recapture on Windows if the film must show the Windows font rendering.
+Each take writes `<take>.json` with its action marks and click times on the video's own clock (ffmpeg's first-frame time is used to remove the recorder's start-up delay). Shot timings in `project.json` refer to those marks, so a new recording lines up without editing numbers. The captures show the Linux Tk build of the same client, so text is set in Inter rather than Segoe UI Variable; the Windows rendering is shown in the runner screenshots described in `docs/REDESIGN_QA.md`.
 
 ## Sources and licences
 
 | Element | Source | Terms |
 | --- | --- | --- |
 | Roof imagery and masks | The three original demonstration tiles in `demo_assets/`, drawn procedurally for this project. Identified as illustrative in the end credits. | Project asset |
-| Editor footage | Screen captures of this repository's editor, recorded with `tools/film/takes.py`. | Project asset |
+| Editor footage | Screen captures of this repository's editor, recorded with `tools/film/takes.py` and `tools/film/before_after.py`. | Project asset |
 | Mouse pointer | Original cursor theme drawn by `tools/film/make_cursors.py`. | Project asset |
-| Logo and cards | `tools/make_brand.py` and `film/cards.py`. | Project asset |
-| Music and chimes | Synthesized from scratch by `film/score.py` (additive pads, low pulse, two glass chimes, algorithmic reverb). No samples. | Project asset |
+| Logo, cards, line and bridge graphics | `tools/make_brand.py`, `film/cards.py`, `film/render.py`. | Project asset |
+| Music and sound effects | Synthesized from scratch by `film/sound.py`. No samples. | Project asset |
 | Narration | Synthetic voice, Kokoro-82M v1.0, voice `af_heart`, via `kokoro-onnx`. | Model weights Apache-2.0; kokoro-onnx MIT |
 | Fonts | Inter and Inter Display (titles, captions), JetBrains Mono (export card). | SIL Open Font License 1.1 |
 

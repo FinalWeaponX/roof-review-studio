@@ -1,36 +1,50 @@
 1
-00:00:00,800 --> 00:00:05,772
-Zoom in on a roof mask.
-A straight edge becomes a staircase of pixels.
+00:00:00,700 --> 00:00:04,982
+Every roof starts as a mask.
+Up close, its edge is a staircase.
 
 2
-00:00:06,300 --> 00:00:12,296
-Roof Review Studio traces the mask into an outline
-you can inspect, one edge at a time.
+00:00:07,700 --> 00:00:13,689
+Roof Review Studio finds the one clean line inside it,
+then hands the whole roof to a reviewer.
 
 3
-00:00:17,600 --> 00:00:21,676
-On a curved roof, intermediate points
-show where the boundary turns.
+00:00:14,898 --> 00:00:20,076
+Curved roofs keep their curve:
+a start, an end, and every point between, in order.
 
 4
-00:00:29,200 --> 00:00:31,164
-You choose where the curve ends.
+00:00:20,398 --> 00:00:23,763
+Accept it, and the proposal becomes saved geometry.
 
 5
-00:00:32,800 --> 00:00:34,935
-Compare the outline with the image.
+00:00:24,256 --> 00:00:28,538
+Or draw it yourself.
+Each point settles exactly where you place it.
 
 6
-00:00:39,800 --> 00:00:43,833
-Follow a difficult edge,
-and keep the courtyard inside it open.
+00:00:35,661 --> 00:00:41,330
+Switch views at any zoom. The selection glides,
+and the roof stays exactly where it is.
 
 7
-00:00:45,900 --> 00:00:50,531
-Save the outline you've reviewed.
-Export its vertices and line types.
+00:00:45,203 --> 00:00:51,277
+The controls are glass. They read the image beneath them,
+and stay legible over light and dark.
 
 8
-00:00:53,400 --> 00:00:55,087
+00:00:56,138 --> 00:00:57,945
+Courtyards keep their holes.
+
+9
+00:01:03,288 --> 00:01:05,138
+Every step can be undone.
+
+10
+00:01:06,838 --> 00:01:09,861
+And every outline exports in native pixels.
+
+11
+00:01:15,648 --> 00:01:18,629
 Roof Review Studio.
+Every edge, reviewed.

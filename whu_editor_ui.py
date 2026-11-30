@@ -58,6 +58,22 @@ TIPS = {"jump": ("Browse tiles", "Ctrl O"), "fit": ("Fit image", "F"), "prev": (
 FONT = "Segoe UI" if os.name == "nt" else "TkDefaultFont"
 
 
+def _animation_speed():
+    """ROOF_REVIEW_ANIMATION_SPEED below 1 runs every animation slower, like a "slow animations"
+    developer setting. Screen captures on a slow machine use it and speed the footage up again."""
+    try:
+        return max(.05,min(1.,float(os.environ.get("ROOF_REVIEW_ANIMATION_SPEED") or 1)))
+    except ValueError:
+        return 1.
+
+
+ANIMATION_SPEED=_animation_speed()
+
+
+def clock():
+    return time.monotonic()*ANIMATION_SPEED
+
+
 def _reduced_motion():
     if os.environ.get("ROOF_REVIEW_REDUCED_MOTION"):return os.environ["ROOF_REVIEW_REDUCED_MOTION"]!="0"
     if os.name!="nt":return False
@@ -224,7 +240,7 @@ class WhuEditorWorkspace:
         # Motion state.
         self.springs={};self.appearance={};self.glass_cache={};self.slab_photos={};self.sprites={}
         self.drops=[];self.sweeps=[];self.ghosts=[];self.fade=None;self.panel_fade={}
-        self.hover_target=None;self._last_tick=time.monotonic();self.sequence=None;self.sequence_until=0;self.kicks={};self.controls_shown=True;self.reveal=None
+        self.hover_target=None;self._last_tick=clock();self.sequence=None;self.sequence_until=0;self.kicks={};self.controls_shown=True;self.reveal=None
         self.S=theme.ui_scale(self.win);self.type=theme.Type(self.win,self.S)
         global FONT
         FONT=self.type.roles["text"][0]
@@ -485,7 +501,7 @@ class WhuEditorWorkspace:
         shown=self.base
         if self.fade:
             old,t0,duration=self.fade
-            p=(time.monotonic()-t0)/duration
+            p=(clock()-t0)/duration
             if p>=1 or old.size!=self.base.size:self.fade=None;changed=True
             else:shown=Image.blend(old,self.base,ease_out(p));changed=True
         if self.photo is not None and self.photo.width()==shown.width and self.photo.height()==shown.height:
@@ -509,7 +525,7 @@ class WhuEditorWorkspace:
             previous=self.appearance.get(panel.key)
             appearance=theme.appearance_for(mean,previous)
             if previous and previous!=appearance and not self.reduced_motion:
-                self.panel_fade[panel.key]=(previous,time.monotonic())
+                self.panel_fade[panel.key]=(previous,clock())
                 self._start_animation()
             self.appearance[panel.key]=appearance
             x,y,X,Y=(round(v) for v in panel.rect);m=round(self.u(20))
@@ -541,7 +557,7 @@ class WhuEditorWorkspace:
         target=(light if ap=="light" else dark)[role]
         fade=self.panel_fade.get(panel)
         if fade:
-            p=ease_out((time.monotonic()-fade[1])/.28)
+            p=ease_out((clock()-fade[1])/.28)
             if p>=1:self.panel_fade.pop(panel,None)
             else:
                 source=(light if fade[0]=="light" else dark)[role]
@@ -649,13 +665,13 @@ class WhuEditorWorkspace:
         if self.reveal is None:return 1.0 if self.controls_shown else 0.0
         start,target,t0=self.reveal
         if self.reduced_motion:return target
-        t=(now or time.monotonic())-t0-self.REVEAL_ORDER.get(key,.1)*(1 if target else .4)
+        t=(now or clock())-t0-self.REVEAL_ORDER.get(key,.1)*(1 if target else .4)
         p=ease_out(t/.55) if target else ease_in_out(t/.32)
         return start+(target-start)*max(0.0,min(1.0,p))
 
     def _apply_reveal(self,w,h):
         """Hidden controls slide off the nearest edge; showing them brings each panel back in turn."""
-        now=time.monotonic()
+        now=clock()
         if self.reveal and now-self.reveal[2]>1.0:
             self.reveal=None
         if self.controls_shown and self.reveal is None:return
@@ -819,7 +835,7 @@ class WhuEditorWorkspace:
     # ---- chrome ------------------------------------------------------------------
     def chrome(self):
         if self.closed:return
-        c=self.canvas;c.delete("chrome");now=time.monotonic();u=self.u
+        c=self.canvas;c.delete("chrome");now=clock();u=self.u
         self._indicators(now)
         if self.brand_box:
             x,y,X,Y=self.brand_box;size=round(u(28))
@@ -1043,14 +1059,14 @@ class WhuEditorWorkspace:
     # ---- motion ------------------------------------------------------------------
     def _start_animation(self):
         if not self.anim_job and not self.closed:
-            self._last_tick=time.monotonic()
+            self._last_tick=clock()
             self.anim_job=self.canvas.after(1,self._tick)
 
     def _tick(self):
         """One clock for every transition. Input is never blocked: each tick does a few ms of work."""
         self.anim_job=None
         if self.closed:return
-        now=time.monotonic();dt=min(.05,max(.001,now-self._last_tick));self._last_tick=now
+        now=clock();dt=min(.05,max(.001,now-self._last_tick));self._last_tick=now
         busy=False
         for name,spring in list(self.springs.items()):
             if not isinstance(spring,Spring):continue
@@ -1119,7 +1135,7 @@ class WhuEditorWorkspace:
         return out
 
     def geometry(self):
-        c=self.canvas;c.delete("geometry");now=time.monotonic()
+        c=self.canvas;c.delete("geometry");now=clock()
         sweeping={sid:s for s in self.sweeps for sid in s["ids"]}
         for shape in self.drawn_shapes():
             if shape["id"] in sweeping:continue
@@ -1195,7 +1211,7 @@ class WhuEditorWorkspace:
     def _drop(self,p,color):
         """A placed point settles onto the line: a ring contracts onto it as the node lands."""
         if self.reduced_motion:return
-        self.drops.append(dict(p=tuple(p),color=color,t0=time.monotonic(),life=.55))
+        self.drops.append(dict(p=tuple(p),color=color,t0=clock(),life=.55))
         self._start_animation()
 
     def _drop_scale(self,p,now):
@@ -1222,7 +1238,7 @@ class WhuEditorWorkspace:
         """Proposal → saved geometry: a solid line sweeps the dashed outline, corners lock in, the roof glows once."""
         if self.reduced_motion or not ids:return
         life={"adopt":1.05,"commit":.6,"redo":.55}[kind]
-        self.sweeps.append(dict(ids=set(ids),kind=kind,t0=time.monotonic(),life=life,origin=origin,fill={}))
+        self.sweeps.append(dict(ids=set(ids),kind=kind,t0=clock(),life=life,origin=origin,fill={}))
         self._start_animation()
 
     def _ring_runs(self,ring,first=0):
@@ -1506,7 +1522,7 @@ class WhuEditorWorkspace:
         if self.tip_job:self.canvas.after_cancel(self.tip_job);self.tip_job=None
         if key:
             def show():self.tip_job=None;self.tip_key=key;self.chrome()
-            self.tip_job=self.canvas.after(520,show)
+            self.tip_job=self.canvas.after(round(520/ANIMATION_SPEED),show)
         if self.reduced_motion:
             self.hover_strength={key:1} if key else {};self.chrome()
         else:self._start_animation()
@@ -1563,14 +1579,14 @@ class WhuEditorWorkspace:
         self._stop_zoom()
         if self.reduced_motion or (abs(scale-self.scale)<1e-6 and center==self.center):
             self.scale,self.center,self.fit_mode=scale,center,fit;self.queue_base();return "break"
-        self.zoom_anim=(self.scale,self.center,scale,center,time.monotonic(),fit,duration);self.fit_mode=False
+        self.zoom_anim=(self.scale,self.center,scale,center,clock(),fit,duration);self.fit_mode=False
         self._zoom_tick();return "break"
 
     def _zoom_tick(self):
         self.zoom_job=None
         if self.closed or not self.zoom_anim:return
         s0,c0,s1,c1,t0,fit,duration=self.zoom_anim
-        p=min(1,(time.monotonic()-t0)/duration);e=1-(1-p)**3
+        p=min(1,(clock()-t0)/duration);e=1-(1-p)**3
         self.scale=s0*(s1/s0)**e
         # Keep the zoom focus fixed on screen while the scale changes.
         k=(1/s0-1/self.scale)/(1/s0-1/s1) if abs(s1-s0)>1e-9 else e
@@ -1693,7 +1709,7 @@ class WhuEditorWorkspace:
         gone=[s for sid,s in before.items() if sid not in after or after[sid]!=s]
         back=[sid for sid,s in after.items() if sid not in before or before[sid]!=s]
         if not self.reduced_motion:
-            if gone:self.ghosts.append(dict(shapes=gone,t0=time.monotonic(),life=.62));self._start_animation()
+            if gone:self.ghosts.append(dict(shapes=gone,t0=clock(),life=.62));self._start_animation()
             if back:self._celebrate(back,"redo")
         def describe(shapes):
             if len(shapes)>1:return self.L("{n} shapes").format(n=len(shapes))
@@ -1707,7 +1723,7 @@ class WhuEditorWorkspace:
         elif kind=="redo":
             what=describe([after[i] for i in back] or gone)
             self.notice(self.L("Redone")+("  ·  "+what if what else ""),1400,"undo")
-        if kind in ("undo","redo"):self.kicks[kind]=time.monotonic();self._start_animation()
+        if kind in ("undo","redo"):self.kicks[kind]=clock();self._start_animation()
 
     def invoke(self,key):
         old_tool,old_layer=self.tool,self.layer
@@ -1722,12 +1738,12 @@ class WhuEditorWorkspace:
                 else:layer=key
                 if layer!=self.layer and self.base is not None and not self.reduced_motion:
                     # Crossfade the picture; the roof, the zoom and every vertex stay exactly where they are.
-                    self.fade=(self.base,time.monotonic(),.18)
+                    self.fade=(self.base,clock(),.18)
                 self.layer=layer
             elif key=="phase" and self.layer!="mask":
                 self.phase_enabled=not self.phase_enabled;self.toast=None
                 if self.base is not None and not self.reduced_motion and ("phase" in self.views or not self.phase_enabled):
-                    self.fade=(self.base,time.monotonic(),.22)
+                    self.fade=(self.base,clock(),.22)
             elif key=="dismiss" and self.tool=="auto":
                 self.change_tool("select")
             elif key in ("adopt","adopt_all") and self.tool=="auto" and self.proposals:
@@ -1768,7 +1784,7 @@ class WhuEditorWorkspace:
             elif key=="controls":
                 start=self.reveal_progress("tile") if self.reveal else (1.0 if self.controls_shown else 0.0)
                 self.controls_shown=not self.controls_shown;self.show_keys=False;self.tip_key=None
-                self.reveal=(start,1.0 if self.controls_shown else 0.0,time.monotonic())
+                self.reveal=(start,1.0 if self.controls_shown else 0.0,clock())
                 self._start_animation()
             elif key in ("plus","minus"):return self.zoom(1.25 if key=="plus" else .8)
             elif key=="lang":self.en=not self.en;self.win.title(self.L("Roof Review Studio"))
@@ -1790,10 +1806,10 @@ class WhuEditorWorkspace:
         self.notice(msg,3500,"warn")
 
     def notice(self,text,millis=2100,kind="info"):
-        self.toast=(text,kind,time.monotonic());self.tip_key=None
+        self.toast=(text,kind,clock());self.tip_key=None
         if self.toast_job:self.canvas.after_cancel(self.toast_job)
         def done():self.toast=None;self.toast_job=None;self.chrome()
-        self.toast_job=self.canvas.after(millis,done);self._start_animation();self.chrome()
+        self.toast_job=self.canvas.after(round(millis/ANIMATION_SPEED),done);self._start_animation();self.chrome()
 
     def browse(self):
         if self.dialog and self.dialog.winfo_exists():self.dialog.lift();return

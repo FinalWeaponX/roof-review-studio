@@ -84,7 +84,9 @@ TYPE_CANDIDATES = {
                ("Inter Medium", "normal"), ("Cantarell", "bold"), ("DejaVu Sans", "bold")),
     "strong": (("Segoe UI Variable Text Semibold", "normal"), ("Segoe UI Semibold", "normal"),
                ("Inter SemiBold", "normal"), ("Cantarell", "bold"), ("DejaVu Sans", "bold")),
-    "display": (("Segoe UI Variable Display Semibold", "normal"), ("Segoe UI Semibold", "normal"),
+    # GDI truncates family names to 31 characters, so Windows lists the display cut as "...Semib".
+    "display": (("Segoe UI Variable Display Semibold", "normal"), ("Segoe UI Variable Display Semib", "normal"),
+                ("Segoe UI Semibold", "normal"),
                 ("Inter Display SemiBold", "normal"), ("Cantarell", "bold"), ("DejaVu Sans", "bold")),
 }
 

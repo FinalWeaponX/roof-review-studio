@@ -1,5 +1,5 @@
 PASS  Mask view selected from the glass segmented control
-PASS  Wheel zoom reached 11.6x on the diagonal edge
+PASS  Wheel zoom reached 11.5x on the diagonal edge
 PASS  overlay: same zoom, centre and screen position for native vertex (87, 233)
 PASS  image: same zoom, centre and screen position for native vertex (87, 233)
 PASS  mask: same zoom, centre and screen position for native vertex (87, 233)

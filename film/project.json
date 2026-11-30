@@ -1,169 +1,374 @@
 {
-  "title": "Roof Review Studio — English launch film",
-  "size": [
-    1920,
-    1080
-  ],
-  "fps": 30,
-  "captures": "captures",
-  "notes": "Edit decision list. Times are seconds. Capture clips are real screen recordings of the redesigned editor (tools/film/takes.py). Cards are rendered by cards.py from the brand geometry and the real export.",
-  "timeline": [
-    {
-      "id": "1A",
-      "source": "hall",
-      "in": 0.9,
-      "out": 9.9,
-      "fade_in": 0.8,
-      "picture": "Mask view at 1342%: a diagonal roof edge as a staircase of binary pixels. Trace proposal appears; the reviewer selects the edge and it resolves into one solid straight line across the steps."
-    },
-    {
-      "id": "1B",
-      "source": "hall",
-      "in": 10.4,
-      "out": 13.0,
-      "picture": "Wheel zoom out to 353%: both endpoints (S, E) of the straight edge."
-    },
-    {
-      "id": "1C",
-      "source": "hall",
-      "in": 18.4,
-      "out": 23.6,
-      "picture": "Selection travels to Overlay, then Image; the roof and the edge stay anchored while the view changes."
-    },
-    {
-      "id": "2A",
-      "source": "tanks",
-      "in": 1.3,
-      "out": 8.3,
-      "picture": "Storage tanks. Trace proposal; reviewer selects a curved edge, its seven ordered intermediate points appear; zoom in."
-    },
-    {
-      "id": "2B",
-      "source": "tanks",
-      "in": 13.2,
-      "out": 21.8,
-      "picture": "Curve tool: start, three intermediate points and an end placed by hand; Esc commits at the last click."
-    },
-    {
-      "id": "3A",
-      "source": "courtyard",
-      "in": 1.2,
-      "out": 8.2,
-      "picture": "Courtyard in Overlay. Reviewer selects an edge of the inner ring: 'Inner ring kept open'. Phase contrast switches on."
-    },
-    {
-      "id": "3B",
-      "source": "courtyard",
-      "in": 10.0,
-      "out": 16.4,
-      "picture": "Magnetic lasso anchors follow the outer roof edge on the phase-contrast view."
-    },
-    {
-      "id": "4A",
-      "source": "courtyard",
-      "in": 22.6,
-      "out": 24.8,
-      "picture": "Adopt roof: the reviewed courtyard outline, with its hole, is saved."
-    },
-    {
-      "id": "4B",
-      "source": "courtyard",
-      "in": 28.0,
-      "out": 30.5,
-      "hold": 2.2,
-      "card": "export",
-      "picture": "Export JSON; a card shows an excerpt of the real exported file: vertices, hole and line types."
-    },
-    {
-      "id": "5",
-      "card": "logo",
-      "duration": 5.6,
-      "fade_out": 0.9,
-      "picture": "Logo reveal: mask stairs rise, the accepted edge draws across them, product name, illustrative-imagery credit."
-    }
-  ],
-  "voice": {
-    "engine": "Kokoro-82M v1.0 (ONNX), voice af_heart, speed 0.92",
-    "gain_db": 0
+ "title": "Roof Review Studio — English launch film (v0.3.0 cut)",
+ "size": [
+  1920,
+  1080
+ ],
+ "fps": 30,
+ "captures": "captures",
+ "notes": "Edit decision list. Shot timings are written against each take's own action marks and clicks (captures/<take>.json): a segment like [\"trace-0.4\", \"click1+1.9\"] plays the capture from 0.4 s before the trace key to 1.9 s after the second click; {\"hold\": t, \"for\": d} holds that frame. Narration is placed relative to the start of a shot, so retiming a shot carries its lines with it. Sound effects are placed by render.py on the takes' action times.",
+ "shots": [
+  {
+   "id": "1",
+   "name": "Macro: the staircase and the line",
+   "params": {
+    "stairs_still": 1.2,
+    "stairs_hold": 4.9,
+    "draw": 1.5,
+    "line_hold": 1.3,
+    "pre_reveal": 0.25,
+    "tail": 1.4
+   }
   },
-  "narration": [
-    {
-      "at": 0.8,
-      "file": "vo/line1.wav",
-      "text": "Zoom in on a roof mask. A straight edge becomes a staircase of pixels.",
-      "caption": [
-        "Zoom in on a roof mask.",
-        "A straight edge becomes a staircase of pixels."
-      ]
-    },
-    {
-      "at": 6.3,
-      "file": "vo/line2.wav",
-      "text": "Roof Review Studio traces the mask into an outline you can inspect, one edge at a time.",
-      "caption": [
-        "Roof Review Studio traces the mask into an outline",
-        "you can inspect, one edge at a time."
-      ]
-    },
-    {
-      "at": 17.6,
-      "file": "vo/line3.wav",
-      "text": "On a curved roof, intermediate points show where the boundary turns.",
-      "caption": [
-        "On a curved roof, intermediate points",
-        "show where the boundary turns."
-      ]
-    },
-    {
-      "at": 29.2,
-      "file": "vo/line4.wav",
-      "text": "You choose where the curve ends.",
-      "caption": [
-        "You choose where the curve ends."
-      ]
-    },
-    {
-      "at": 32.8,
-      "file": "vo/line5.wav",
-      "text": "Compare the outline with the image.",
-      "caption": [
-        "Compare the outline with the image."
-      ]
-    },
-    {
-      "at": 39.8,
-      "file": "vo/line6.wav",
-      "text": "Follow a difficult edge, and keep the courtyard inside it open.",
-      "caption": [
-        "Follow a difficult edge,",
-        "and keep the courtyard inside it open."
-      ]
-    },
-    {
-      "at": 45.9,
-      "file": "vo/line7.wav",
-      "text": "Save the outline you've reviewed. Export its vertices and line types.",
-      "caption": [
-        "Save the outline you've reviewed.",
-        "Export its vertices and line types."
-      ]
-    },
-    {
-      "at": 53.4,
-      "file": "vo/line8.wav",
-      "text": "Roof Review Studio.",
-      "caption": [
-        "Roof Review Studio."
-      ]
-    }
-  ],
-  "score": {
-    "generator": "score.py",
-    "seed": 7,
-    "gain_db": -3,
-    "duck_db": -9
+  {
+   "id": "2",
+   "name": "Bridge: the line leads to the tank",
+   "params": {
+    "duration": 1.7,
+    "tank_still": 0.03
+   }
   },
-  "poster": {
-    "at": 8.6
+  {
+   "id": "3",
+   "name": "Tanks: points in order, accept",
+   "params": {
+    "segments": [
+     [
+      "hold+0.03",
+      "adopt-0.25"
+     ],
+     {
+      "hold": "adopt-0.25",
+      "for": 1.2
+     },
+     [
+      "adopt-0.25",
+      "dismiss+0.5"
+     ]
+    ],
+    "camera": {
+     "from": 1.0,
+     "to": 1.06,
+     "focus": [
+      930,
+      420
+     ]
+    }
+   }
+  },
+  {
+   "id": "4",
+   "name": "Tanks: a curve by hand",
+   "params": {
+    "segments": [
+     [
+      "click1-0.7",
+      "hold-curve+1.5"
+     ]
+    ],
+    "camera": {
+     "from": 1.0,
+     "to": 1.07,
+     "focus": [
+      1280,
+      570
+     ]
+    }
+   }
+  },
+  {
+   "id": "5",
+   "name": "Views: anchored switching, wide and close",
+   "params": {
+    "cuts": [
+     {
+      "take": "wide",
+      "in": "click0-0.6",
+      "out": "click1-0.25"
+     },
+     {
+      "take": "close",
+      "in": "click1-0.4",
+      "out": "click2+1.3",
+      "camera": {
+       "from": 1.0,
+       "to": 1.04,
+       "focus": [
+        960,
+        300
+       ]
+      }
+     },
+     {
+      "take": "wide",
+      "in": "click3-0.5",
+      "out": "click3+1.6"
+     }
+    ]
+   }
+  },
+  {
+   "id": "6",
+   "name": "Glass reads the image",
+   "params": {
+    "segments": [
+     [
+      "hold+0.2",
+      "hold-end+1.0"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "7",
+   "name": "Carousel to the courtyard",
+   "params": {
+    "duration": 1.5
+   }
+  },
+  {
+   "id": "8",
+   "name": "Courtyard: hole, accept, undo, redo, export",
+   "params": {
+    "segments": [
+     [
+      "trace-0.4",
+      "click3+1.4"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "9",
+   "name": "Export card",
+   "params": {
+    "duration": 3.8
+   }
+  },
+  {
+   "id": "10",
+   "name": "Logo and credits",
+   "params": {
+    "duration": 13.5,
+    "credits_at": 6.8
+   }
   }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "shot": "1",
+   "offset": 0.7,
+   "text": "Every roof starts as a mask. Up close, its edge is a staircase.",
+   "caption": [
+    "Every roof starts as a mask.",
+    "Up close, its edge is a staircase."
+   ],
+   "file": "vo/n1.wav"
+  },
+  {
+   "id": "n2",
+   "shot": "1",
+   "offset": 7.7,
+   "text": "Roof Review Studio finds the one clean line inside it, then hands the whole roof to a reviewer.",
+   "caption": [
+    "Roof Review Studio finds the one clean line inside it,",
+    "then hands the whole roof to a reviewer."
+   ],
+   "file": "vo/n2.wav"
+  },
+  {
+   "id": "n3",
+   "shot": "3",
+   "offset": 0.35,
+   "text": "Curved roofs keep their curve: a start, an end, and every point between, in order.",
+   "caption": [
+    "Curved roofs keep their curve:",
+    "a start, an end, and every point between, in order."
+   ],
+   "file": "vo/n3.wav"
+  },
+  {
+   "id": "n4",
+   "shot": "3",
+   "offset": 5.85,
+   "text": "Accept it, and the proposal becomes saved geometry.",
+   "caption": [
+    "Accept it, and the proposal becomes saved geometry."
+   ],
+   "file": "vo/n4.wav"
+  },
+  {
+   "id": "n5",
+   "shot": "4",
+   "offset": 1.6,
+   "text": "Or draw it yourself. Each point settles exactly where you place it.",
+   "caption": [
+    "Or draw it yourself.",
+    "Each point settles exactly where you place it."
+   ],
+   "file": "vo/n5.wav"
+  },
+  {
+   "id": "n6",
+   "shot": "5",
+   "offset": 0.3,
+   "text": "Switch views at any zoom. The selection glides, and the roof stays exactly where it is.",
+   "caption": [
+    "Switch views at any zoom. The selection glides,",
+    "and the roof stays exactly where it is."
+   ],
+   "file": "vo/n6.wav"
+  },
+  {
+   "id": "n7",
+   "shot": "6",
+   "offset": 0.8,
+   "text": "The controls are glass. They read the image beneath them, and stay legible over light and dark.",
+   "caption": [
+    "The controls are glass. They read the image beneath them,",
+    "and stay legible over light and dark."
+   ],
+   "file": "vo/n7.wav"
+  },
+  {
+   "id": "n8",
+   "shot": "8",
+   "offset": 2.2,
+   "text": "Courtyards keep their holes.",
+   "caption": [
+    "Courtyards keep their holes."
+   ],
+   "file": "vo/n8.wav"
+  },
+  {
+   "id": "n9",
+   "shot": "8",
+   "offset": 9.35,
+   "text": "Every step can be undone.",
+   "caption": [
+    "Every step can be undone."
+   ],
+   "file": "vo/n9.wav"
+  },
+  {
+   "id": "n10",
+   "shot": "8",
+   "offset": 12.9,
+   "text": "And every outline exports in native pixels.",
+   "caption": [
+    "And every outline exports in native pixels."
+   ],
+   "file": "vo/n10.wav"
+  },
+  {
+   "id": "n11",
+   "shot": "10",
+   "offset": 2.95,
+   "text": "Roof Review Studio. Every edge, reviewed.",
+   "caption": [
+    "Roof Review Studio.",
+    "Every edge, reviewed."
+   ],
+   "file": "vo/n11.wav"
+  }
+ ],
+ "voice": {
+  "model": "Kokoro-82M v1.0 (kokoro-onnx)",
+  "voice": "af_heart",
+  "speed": 0.94
+ },
+ "mix": {
+  "voice_db": 0,
+  "effects_db": -1,
+  "score_db": -5,
+  "duck_db": -9,
+  "lufs": -16
+ },
+ "score": {
+  "bpm": 96,
+  "seed": 7,
+  "chords": [
+   [
+    "1",
+    0,
+    "Isus"
+   ],
+   [
+    "1",
+    6.0,
+    "I"
+   ],
+   [
+    "2",
+    0,
+    "vi"
+   ],
+   [
+    "3",
+    5.7,
+    "IV"
+   ],
+   [
+    "4",
+    0,
+    "I"
+   ],
+   [
+    "4",
+    6.5,
+    "V"
+   ],
+   [
+    "5",
+    0,
+    "vi"
+   ],
+   [
+    "6",
+    0,
+    "IV"
+   ],
+   [
+    "8",
+    0,
+    "I"
+   ],
+   [
+    "8",
+    7.5,
+    "vi"
+   ],
+   [
+    "9",
+    0,
+    "V"
+   ],
+   [
+    "10",
+    2.9,
+    "Ifinal"
+   ]
+  ],
+  "pulse": [
+   [
+    "3",
+    0,
+    "5",
+    0,
+    0.42
+   ],
+   [
+    "5",
+    0,
+    "9",
+    3.6,
+    0.55
+   ]
+  ]
+ },
+ "poster": {
+  "shot": "3",
+  "offset": 3.4
+ }
 }

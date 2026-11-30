@@ -1,0 +1,25 @@
+{
+ "take": "glass",
+ "scale": 1.25,
+ "speed": 0.5,
+ "lag": 0.035,
+ "marks": [
+  [
+   "hold",
+   0.265
+  ],
+  [
+   "pan-away",
+   1.065
+  ],
+  [
+   "pan-back",
+   4.114
+  ],
+  [
+   "hold-end",
+   7.5
+  ]
+ ],
+ "clicks": []
+}
