@@ -1,0 +1,69 @@
+name: Release Windows desktop
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          version=$(tr -d '\r' < VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Test and build
+        run: |
+          python -c 'import tkinter; w=tkinter.Tk(); w.withdraw(); w.destroy()'
+          python -m pip install -r requirements.txt
+          python -m unittest discover -s tests -v
+          python tools/build_windows.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: dist/RoofReviewStudio-Windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: windows-release-${{ needs.build.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop
+      - name: Create a new release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "refs/tags/$TAG" <<< "$tags" || grep -Fxq "$TAG" <<< "$releases"; then
+            echo "::error::The tag or release $TAG already exists."; exit 1
+          fi
+          gh release create "$TAG" RoofReviewStudio-Windows-x64.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Roof Review Studio $TAG" \
+            --notes 'Extract the Windows x64 ZIP and open RoofReviewStudio.exe. Includes three original demo scenes.'
