@@ -1,0 +1,36 @@
+1
+00:00:00,800 --> 00:00:05,772
+Zoom in on a roof mask.
+A straight edge becomes a staircase of pixels.
+
+2
+00:00:06,300 --> 00:00:12,296
+Roof Review Studio traces the mask into an outline
+you can inspect, one edge at a time.
+
+3
+00:00:17,600 --> 00:00:21,676
+On a curved roof, intermediate points
+show where the boundary turns.
+
+4
+00:00:29,200 --> 00:00:31,164
+You choose where the curve ends.
+
+5
+00:00:32,800 --> 00:00:34,935
+Compare the outline with the image.
+
+6
+00:00:39,800 --> 00:00:43,833
+Follow a difficult edge,
+and keep the courtyard inside it open.
+
+7
+00:00:45,900 --> 00:00:50,531
+Save the outline you've reviewed.
+Export its vertices and line types.
+
+8
+00:00:53,400 --> 00:00:55,087
+Roof Review Studio.

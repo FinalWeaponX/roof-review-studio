@@ -19,21 +19,47 @@ from whu_draft_cache import get_proposals
 from whu_edge_tools import MagneticLasso, phase_contrast
 
 
-DARK = "#101819"
-PANEL = "#23332e"
-TEXT = "#ebf4f1"
-SOFT = "#b3c6bf"
-MINT = "#b7f2d2"
-JADE = "#68f1b2"
+# Graphite and frosted-glass palette. Geometry colors keep their meaning:
+# jade = straight edge, amber = curve, ice = proposal, pink = end point.
+DARK = "#0b0d10"
+PANEL = "#1c2126"
+TEXT = "#f3f6f8"
+SOFT = "#a7b1b9"
+MUTED = "#6f7a83"
+MINT = "#f3f6f8"        # selected control surface (bright glass)
+SELECT = "#f3f6f8"
+ON_SELECT = "#0d1114"
+HOVER = "#3a434b"
+FOCUS = "#7cc8ff"
+JADE = "#5ff0b4"
 AMBER = "#ffc378"
 ICE = "#93ddff"
 PINK = "#ff9cb9"
-ON_MINT = "#133329"
+ON_MINT = ON_SELECT
 FONT = "Segoe UI" if os.name == "nt" else "TkDefaultFont"
 CHINESE = json.loads((Path(__file__).resolve().parent / "locales" / "zh.json").read_text("utf8"))
+# The mark from tools/make_brand.py (128-unit grid): mask stairs and the accepted edge.
+LOGO_STAIRS = ((22,106),(22,78),(50,78),(50,50),(78,50),(78,22),(106,22),(106,106))
+LOGO_EDGE = ((16,84),(84,16))
+SHORTCUTS = (("Select","V"),("Polygon","P"),("Line","L"),("Curve","C"),("Magnetic lasso","G"),
+             ("Trace original mask","A"),("Image / Mask","M"),("Cycle views","Tab"),("Phase contrast","H"),
+             ("Fit image","F"),("Pan","Space + drag"),("Finish curve","Esc / right-click"),
+             ("Close polygon","Enter"),("Undo / Redo","Ctrl Z / Ctrl Y"),("Export JSON","Ctrl E"),
+             ("Previous / next tile","← / →"),("Move focus","Ctrl Tab"),("Language","F6"),("Shortcuts","?"))
+
+
+def _pick_font():
+    global FONT
+    if os.name=="nt":return
+    try:
+        import tkinter.font as tkfont
+        families=set(tkfont.families())
+        FONT=next((f for f in ("Inter","Cantarell","DejaVu Sans") if f in families),FONT)
+    except tk.TclError:pass
 
 
 def _reduced_motion():
+    if os.environ.get("ROOF_REVIEW_REDUCED_MOTION"):return os.environ["ROOF_REVIEW_REDUCED_MOTION"]!="0"
     if os.name!="nt":return False
     try:
         import ctypes
@@ -53,29 +79,65 @@ class Control:
     enabled: bool = True
 
 
+_MASKS={}
+
+
+def _rounded_mask(w,h,radius,aa=3):
+    key=(w,h,radius)
+    if key not in _MASKS:
+        mask=Image.new("L",(w*aa,h*aa))
+        ImageDraw.Draw(mask).rounded_rectangle((0,0,w*aa-1,h*aa-1),radius*aa,fill=255)
+        _MASKS[key]=mask.resize((w,h),Image.Resampling.LANCZOS)
+    return _MASKS[key]
+
+
 def _glass(image, bounds, radius=21):
-    """Frost the sampled stage, preserving highlights and a thin refractive rim."""
+    """Liquid glass for controls only: a soft contact shadow, a frosted and slightly
+    magnified (refracted) sample of what lies beneath, an adaptive tint that keeps
+    white labels legible on a bright roof and on a black mask, and a thin specular rim."""
     x, y, xx, yy = map(round, bounds)
     w, h = xx-x, yy-y
     if min(w, h) <= 3:
         return
-    sample = image.crop((x-7, y-7, xx+7, yy+7)).resize((w, h), Image.Resampling.BILINEAR)
-    slab = sample.filter(ImageFilter.GaussianBlur(8))
-    slab = Image.blend(slab, Image.new("RGB", slab.size, (32, 52, 45)), .53)
+    # Contact shadow lifts the slab off bright imagery without darkening the data elsewhere.
+    pad=10
+    sx,sy=max(0,x-pad),max(0,y-pad+3)
+    shadow_box=(sx,sy,min(image.width,xx+pad),min(image.height,yy+pad+3))
+    if shadow_box[2]>sx and shadow_box[3]>sy:
+        region=image.crop(shadow_box)
+        sh=Image.new("L",region.size)
+        ImageDraw.Draw(sh).rounded_rectangle((x-sx,y-sy+3,xx-sx,yy-sy+3),radius,fill=90)
+        sh=sh.filter(ImageFilter.GaussianBlur(6))
+        image.paste(Image.composite(Image.new("RGB",region.size,(0,0,0)),region,sh),shadow_box[:2])
+    # Refraction: sample a slightly larger area so edges beneath appear gently magnified.
+    sample = image.crop((x-6, y-6, xx+6, yy+6)).resize((w, h), Image.Resampling.BILINEAR)
+    slab = sample.filter(ImageFilter.GaussianBlur(11))
+    lum = sum(ImageOps.grayscale(slab.resize((8,4))).getdata())/(32*255)
+    # Bright roofs get a deeper graphite tint; black masks get a lifted smoky tint.
+    tint,amount=((14,17,20),.62) if lum>.45 else ((48,55,62),.58) if lum<.12 else ((22,26,30),.58)
+    slab = Image.blend(slab, Image.new("RGB", slab.size, tint), amount)
     paint = ImageDraw.Draw(slab, "RGBA")
-    for j in range(h):
-        alpha = round(40*(1-j/h)**3)
+    for j in range(min(h,18)):
+        alpha = round(26*(1-j/18)**2)
         if alpha:
-            paint.line((0,j,w,j), fill=(234,251,245,alpha))
-    aa=2
-    mask=Image.new("L",(w*aa,h*aa))
-    ImageDraw.Draw(mask).rounded_rectangle((0,0,w*aa-1,h*aa-1),radius*aa,fill=255)
-    mask=mask.resize((w,h),Image.Resampling.LANCZOS)
-    paint.rounded_rectangle((0,0,w-1,h-1),radius,outline=(190,222,207,110),width=1)
-    paint.arc((1,1,2*radius,2*radius),180,268,fill=(238,255,248,130),width=2)
-    paint.arc((w-2*radius-1,h-2*radius-1,w-2,h-2),0,75,fill=(187,234,215,80),width=2)
-    paint.line((radius,1,w-radius,1),fill=(235,255,245,73))
-    image.paste(slab,(x,y),mask)
+            paint.line((0,j,w,j), fill=(255,255,255,alpha))
+    paint.rounded_rectangle((0,0,w-1,h-1),radius,outline=(255,255,255,46 if lum<.12 else 34),width=1)
+    paint.arc((1,1,2*radius,2*radius),185,265,fill=(255,255,255,120),width=1)
+    paint.line((radius,1,w-radius,1),fill=(255,255,255,92))
+    paint.arc((w-2*radius-1,h-2*radius-1,w-2,h-2),5,80,fill=(255,255,255,38),width=1)
+    image.paste(slab,(x,y),_rounded_mask(w,h,radius))
+
+
+def _logo(c,x,y,size,tag="chrome",edge=JADE,stairs=TEXT):
+    """Draw the product mark centered at x, y on a Tk canvas."""
+    k=size/128;ox,oy=x-size/2,y-size/2
+    c.create_polygon(*[v for px,py in LOGO_STAIRS for v in (ox+px*k,oy+py*k)],fill=stairs,outline="",tags=tag)
+    (a,b),(A,B)=[(ox+px*k,oy+py*k) for px,py in LOGO_EDGE]
+    c.create_line(a,b,A,B,fill=DARK,width=max(2,15*k),capstyle="round",tags=tag)
+    c.create_line(a,b,A,B,fill=edge,width=max(1.5,7*k),capstyle="round",tags=tag)
+    for px,py in ((a,b),(A,B)):
+        r=9*k;c.create_oval(px-r,py-r,px+r,py+r,fill=edge,outline="",tags=tag)
+        r=3.5*k;c.create_oval(px-r,py-r,px+r,py+r,fill=DARK,outline="",tags=tag)
 
 
 def _blend(a,b,t):
@@ -169,6 +231,10 @@ def _icon(c,name,x,y,s,color,tag="chrome"):
     elif name=="close":line(6,6,18,18);line(18,6,6,18)
     elif name=="trash":line(5,7,19,7);line(7,7,8,20,16,20,17,7);line(9,5,15,5)
     elif name=="mark":line(2,14,11,4,21,9,12,19,2,14);line(4,18,12,22,21,13)
+    elif name=="help":
+        X,Y=pt(12,12);rr=s*.4
+        c.create_oval(X-rr,Y-rr,X+rr,Y+rr,outline=color,width=max(1.5,s/13),tags=tag)
+        line(9.5,9.5,10.5,7.8,12,7.3,13.6,7.8,14.6,9.4,13.8,11,12,12.2,12,13.6,smooth=True);dot(12,16.6,1.2)
 
 
 class WhuEditorWorkspace:
@@ -192,12 +258,22 @@ class WhuEditorWorkspace:
         self.points=[];self.draft_layer="image";self.edge_target=None
         self.selected=None;self.edge=None;self.hole=None;self.drag=None;self.pan=None;self.cursor_pt=None
         self.space=False;self.controls={};self.panels=[];self.hover=None;self.hover_strength={}
-        self.anim_job=None;self.duration=.176;self.redraw_job=None;self.tip_job=None
+        self.anim_job=None;self.duration=.22;self.redraw_job=None;self.tip_job=None
+        self.focus_key=None;self.show_keys=False;self.zoom_anim=None;self.zoom_job=None
+        self.tool_flash=None;self.readout=None;self.readout_box=None;self.brand_box=None;self.keys_box=None
         self.selection_motion={};self.reduced_motion=_reduced_motion()
         self.tip_key=None;self.toast="";self.toast_job=None;self.dialog=None
         self.scale=1.;self.center=(0,0);self.fit_mode=True;self.photo=None;self.base=None;self.closed=False
-        self.viewport=None
+        self.viewport=None;_pick_font()
         self.win.title(self.L("Roof Review Studio"));self.win.configure(bg=DARK)
+        self.mark_photo=None
+        icon=Path(__file__).resolve().parent/"assets"/"brand"/"mark-dark-64.png"
+        if icon.is_file():
+            try:
+                mark=Image.open(icon).convert("RGBA")
+                self.icon_photo=ImageTk.PhotoImage(mark,master=self.win);self.win.iconphoto(True,self.icon_photo)
+                self.mark_photo=ImageTk.PhotoImage(mark.resize((30,30),Image.Resampling.LANCZOS),master=self.win)
+            except (OSError,tk.TclError):pass
         sw,sh=self.win.winfo_screenwidth(),self.win.winfo_screenheight()
         w,h=min(1390,round(sw*.9)),min(860,round(sh*.84))
         self.win.geometry(f"{w}x{h}+{max(0,(sw-w)//2)}+{max(0,(sh-h)//2-18)}")
@@ -233,8 +309,14 @@ class WhuEditorWorkspace:
                         "Control-e":"export","Control-z":"undo","Control-y":"redo","Control-s":"saved"}.items():
             c.bind("<"+key+">",lambda e,action=cmd:self.invoke(action))
         c.bind("<BackSpace>",lambda e:self.backspace())
-        for key in ("Escape","Return","KP_Enter"):c.bind("<"+key+">",lambda e:self.finish())
+        c.bind("<Escape>",lambda e:self.escape())
+        for key in ("Return","KP_Enter"):c.bind("<"+key+">",lambda e:self.enter())
         c.bind("<Tab>",lambda e:self.invoke("cycle_layer"))
+        c.bind("<question>",lambda e:self.invoke("keys"));c.bind("<F1>",lambda e:self.invoke("keys"))
+        c.bind("<Control-Tab>",lambda e:self.move_focus(1))
+        for seq in ("<Control-Shift-Tab>","<Control-ISO_Left_Tab>"):
+            try:c.bind(seq,lambda e:self.move_focus(-1))
+            except tk.TclError:pass
 
     def resized(self,event):
         self.viewport=max(30,event.width),max(30,event.height)
@@ -349,8 +431,9 @@ class WhuEditorWorkspace:
             self.redraw_job=self.canvas.after_idle(self.redraw_base)
 
     def _stage(self):
-        w,h=self._size()
-        return (139 if w<1050 else 152,87,w-34,h-114)
+        # The canvas owns the window: only a slim top bar and an icon rail are reserved.
+        w,h=self._size();m=12
+        return (m+46+m,m+46+m,w-m,h-m)
 
     def _anchor(self):
         x,y,X,Y=self._stage();return ((x+X)/2,(y+Y)/2)
@@ -379,7 +462,7 @@ class WhuEditorWorkspace:
         if (w,h) not in self.backdrops:
             reduced=ImageOps.fit(self.raw.convert("RGB"),(max(1,w//10),max(1,h//10)))
             reduced=reduced.filter(ImageFilter.GaussianBlur(3.6))
-            reduced=Image.blend(reduced,Image.new("RGB",reduced.size,(13,24,24)),.79)
+            reduced=Image.blend(reduced,Image.new("RGB",reduced.size,(9,11,13)),.86)
             self.backdrops={(w,h):reduced.resize((w,h),Image.Resampling.BILINEAR)}
         scene=self.backdrops[w,h].copy()
         ax,ay=self.screen_point(0,0);right,bottom=self.screen_point(self.raw.width,self.raw.height)
@@ -394,7 +477,7 @@ class WhuEditorWorkspace:
                 Image.Resampling.NEAREST if self.layer=="mask" or self.scale>=3 else Image.Resampling.BILINEAR)
             scene.paste(im,(x0,y0))
             draw=ImageDraw.Draw(scene,"RGBA")
-            draw.rectangle((round(ax)-1,round(ay)-1,round(right),round(bottom)),outline=(195,223,209,75))
+            draw.rectangle((round(ax)-1,round(ay)-1,round(right),round(bottom)),outline=(255,255,255,40))
         self.layout()
         for rect,radius in self.panels:_glass(scene,rect,radius)
         return scene
@@ -421,65 +504,73 @@ class WhuEditorWorkspace:
         self.geometry();self.chrome()
 
     def layout(self):
-        w,h=self._size();L=self.L;self.controls={};self.panels=[]
-        def panel(x,y,X,Y,r=22):self.panels.append(((x,y,X,Y),r))
+        w,h=self._size();L=self.L;self.controls={};self.panels=[];self.brand_box=None
+        M=12;BH=46;top=M;bottom=top+BH;compact=w<1100
+        def panel(x,y,X,Y,r=None):self.panels.append(((x,y,X,Y),r if r is not None else min(18,(Y-y)//2)))
         def add(key,x,y,X,Y,icon="",label="",active=False,enabled=True):
             self.controls[key]=Control((x,y,X,Y),icon,label,active,enabled)
-        top=17;bottom=69
-        brand_end=149 if w<950 else 181
-        panel(18,top,brand_end,bottom)
-        add("open",22,top+3,brand_end-4,bottom-3,"mark","Roof Review")
-        mid=w//2;compact=w<980
-        segw=70 if compact else 85
-        overlay_w=84 if compact else 108
-        phase_w=50 if compact else 113 if not self.en else 157
-        segment_total=2*segw+overlay_w
-        begin=mid-(segment_total+phase_w+12)//2
-        panel(begin-5,top,begin+segment_total+5,bottom)
-        left=begin
-        for key,title,size in (("image",L("Image"),segw),("mask","Mask",segw),("overlay",L("Overlay"),overlay_w)):
-            add(key,left,top+5,left+size-2,bottom-5,key if not compact else "",title,self.layer==key)
-            left+=size
-        left+=12
-        panel(left,top,left+phase_w,bottom)
-        add("phase",left+4,top+5,left+phase_w-4,bottom-5,"phase",L("Phase contrast") if not compact else "",
-            active=self.phase_enabled and self.layer!="mask",enabled=self.layer!="mask")
-        width=196;start=w-18-width;panel(start,top,w-18,bottom)
-        add("undo",start+4,top+5,start+47,bottom-5,"undo",enabled=bool(self.points) or self.editor.can_undo)
-        add("redo",start+47,top+5,start+90,bottom-5,"redo",enabled=self.editor.can_redo and not self.points)
-        add("export",start+90,top+5,start+135,bottom-5,"export")
-        add("lang",start+136,top+5,w-22,bottom-5,label="ZH" if self.en else "EN")
-        railw=106 if w<1050 else 127;x=18;rh=46 if h<620 else 50;y=h//2-(rh*6+10)//2
-        panel(x,y,x+railw,y+rh*6+10)
-        for i,(key,label) in enumerate((("select","Select"),("polygon","Polygon"),("straight","Line"),("curve","Curve"),
-                                        ("lasso","Lasso"),("auto","Auto"))):
-            ty=y+5+i*rh
-            add(key,x+5,ty,x+railw-5,ty+rh-1,key,L(label),self.tool==key)
-        bot=h-18
         idx=self.indices[self.item["item_id"]]
+        # Top left: the mark, then which tile is open.
+        jw=124 if compact else 176;x=M
+        panel(x,top,x+4+40+36+jw+36+4,bottom)
+        self.brand_box=(x+4,top+4,x+44,bottom-4)
+        add("prev",x+44,top+4,x+80,bottom-4,"prev",enabled=idx>0)
+        add("jump",x+80,top+4,x+80+jw,bottom-4,label=self.item["name"])
+        add("next",x+80+jw,top+4,x+116+jw,bottom-4,"next",enabled=idx<len(self.items)-1)
+        # Top center: the three views travel together, phase contrast sits beside them.
+        views=(("image",L("Image"),84),("mask",L("Mask"),80),("overlay",L("Overlay"),96))
+        if compact:views=tuple((k,"",44) for k,_,_ in views)
+        seg=sum(v[2] for v in views)+8;phase_w=44 if compact else 92
+        begin=w//2-(seg+8+phase_w)//2
+        panel(begin,top,begin+seg,bottom);left=begin+4
+        for key,title,size in views:
+            add(key,left,top+4,left+size,bottom-4,key,title,self.layer==key);left+=size
+        left=begin+seg+8;panel(left,top,left+phase_w,bottom)
+        add("phase",left+4,top+4,left+phase_w-4,bottom-4,"phase","" if compact else L("Phase"),
+            active=self.phase_enabled and self.layer!="mask",enabled=self.layer!="mask")
+        # Top right: history and output, then help and language.
+        start=w-M-(4+38*4+44+4);panel(start,top,w-M,bottom);x=start+4
+        add("undo",x,top+4,x+38,bottom-4,"undo",enabled=bool(self.points) or self.editor.can_undo);x+=38
+        add("redo",x,top+4,x+38,bottom-4,"redo",enabled=self.editor.can_redo and not self.points);x+=38
+        add("export",x,top+4,x+38,bottom-4,"export");x+=38
+        add("keys",x,top+4,x+38,bottom-4,"help",active=self.show_keys);x+=38
+        add("lang",x,top+4,x+44,bottom-4,label="中" if self.en else "EN")
+        # Left rail: icon-only tools; names and shortcuts appear on hover or when a tool changes.
+        tools=("select","polygon","straight","curve","lasso","auto");step=42
+        rh=len(tools)*step+6;y=max(bottom+M,h//2-rh//2);x=M
+        panel(x,y,x+46,y+rh)
+        for i,key in enumerate(tools):
+            add(key,x+4,y+4+i*step,x+42,y+4+i*step+38,key,"",self.tool==key)
+        ctx_y=y+rh+10
+        if self.selected and self.tool=="select":
+            panel(x,ctx_y,x+46,ctx_y+46);add("delete",x+4,ctx_y+4,x+42,ctx_y+42,"trash")
+        if self.points or self.edge_target:
+            panel(x,ctx_y,x+46,ctx_y+46);add("cancel",x+4,ctx_y+4,x+42,ctx_y+42,"close")
+        # Bottom right: zoom, with the native pixel under the pointer beside it.
+        bot=h-M;zw=156;start=w-M-zw;panel(start,bot-42,w-M,bot)
+        add("minus",start+4,bot-38,start+40,bot-4,"minus")
+        add("fit",start+40,bot-38,start+zw-40,bot-4,"",f"{round(self.scale*100)}%")
+        add("plus",start+zw-40,bot-38,start+zw-4,bot-4,"plus")
+        self.readout_box=None
+        if not compact:
+            rw=138;self.readout_box=(start-8-rw,bot-42,start-8,bot);panel(*self.readout_box)
+        mid=w//2
         if self.tool=="auto":
             self.update_proposals()
             count=sum(s=="available" for s in self.proposal_status.values())
-            ww=310;left=mid-ww//2;panel(left,bot-53,left+ww,bot)
-            add("adopt",left+5,bot-48,left+125,bot-5,label=L("Adopt roof"),enabled=self.proposal_id is not None)
-            add("adopt_all",left+125,bot-48,left+ww-51,bot-5,label=L("Adopt all")+f"  {count}",enabled=bool(count))
-            add("dismiss",left+ww-49,bot-48,left+ww-5,bot-5,"close")
-        else:
-            ww=248;left=mid-ww//2;panel(left,bot-53,left+ww,bot)
-            add("prev",left+4,bot-49,left+48,bot-4,"prev",enabled=idx>0)
-            add("jump",left+49,bot-49,left+ww-49,bot-4,label=self.item["name"])
-            add("next",left+ww-48,bot-49,left+ww-4,bot-4,"next",enabled=idx<len(self.items)-1)
-        width=180;start=w-18-width;panel(start,bot-53,w-18,bot)
-        add("minus",start+3,bot-48,start+39,bot-5,"minus")
-        add("fit",start+40,bot-48,start+width-40,bot-5,"fit",f"{round(self.scale*100)}%")
-        add("plus",start+width-38,bot-48,w-21,bot-5,"plus")
-        if self.selected and self.tool=="select":
-            panel(18,bot-53,74,bot);add("delete",23,bot-48,69,bot-5,"trash")
-        if self.points or self.edge_target:
-            panel(18,bot-53,74,bot);add("cancel",23,bot-48,69,bot-5,"close")
+            ww=318;left=mid-ww//2;panel(left,bot-46,left+ww,bot)
+            add("adopt",left+4,bot-42,left+134,bot-4,label=L("Adopt roof"),enabled=self.proposal_id is not None)
+            add("adopt_all",left+134,bot-42,left+ww-48,bot-4,label=L("Adopt all")+f"  {count}",enabled=bool(count))
+            add("dismiss",left+ww-46,bot-42,left+ww-4,bot-4,"close")
+        if self.show_keys:
+            rows=(len(SHORTCUTS)+1)//2;kw,kh=640,72+rows*30
+            self.keys_box=(mid-kw//2,h//2-kh//2,mid+kw//2,h//2+kh//2);panel(*self.keys_box,r=22)
 
     def _text(self,x,y,value,size=17,color=TEXT,tags="chrome",anchor="center",bold=False):
-        self.canvas.create_text(x,y,text=value,fill=color,font=(FONT,-size,"bold" if bold else "normal"),anchor=anchor,tags=tags)
+        return self.canvas.create_text(x,y,text=value,fill=color,font=(FONT,-size,"bold" if bold else "normal"),anchor=anchor,tags=tags)
+
+    def _pill(self,box,r,**options):
+        return _round(self.canvas,box,r,tags="chrome",**options)
 
     def chrome(self):
         if self.closed:return
@@ -492,37 +583,77 @@ class WhuEditorWorkspace:
                 self.selection_motion.pop(group,None);continue
             oa,nb=self.controls[old].box,self.controls[new].box
             t=1-(1-phase)**3
-            dest=tuple(a+(b-a)*t for a,b in zip(oa,nb))
-            x,y,X,Y=dest
-            _round(c,(x+1,y+1,X-1,Y-1),13,fill=MINT,outline="",tags="chrome")
-            c.create_line(x+11+(X-x)*phase*.16,y+3,X-12,y+3,fill="#e5fff4",tags="chrome")
+            # The indicator stretches toward its destination, then settles: it travels, the roof stays put.
+            lead=1-(1-min(1,phase*1.45))**3
+            x0,y0,X0,Y0=oa;x1,y1,X1,Y1=nb
+            if x1>=x0 or y1>=y0:
+                box=(x0+(x1-x0)*t,y0+(y1-y0)*t,X0+(X1-X0)*lead,Y0+(Y1-Y0)*lead)
+            else:
+                box=(x0+(x1-x0)*lead,y0+(y1-y0)*lead,X0+(X1-X0)*t,Y0+(Y1-Y0)*t)
+            x,y,X,Y=box
+            self._pill((x,y,X,Y),12,fill=SELECT,outline="")
+            c.create_line(x+12,y+2,X-12,y+2,fill="#ffffff",tags="chrome")
             traveling[new]=True
+        if self.brand_box:
+            x,y,X,Y=self.brand_box
+            if self.mark_photo:c.create_image((x+X)/2,(y+Y)/2,image=self.mark_photo,tags="chrome")
+            else:_logo(c,(x+X)/2,(y+Y)/2,28)
         for key,part in self.controls.items():
             x,y,X,Y=part.box;s=self.hover_strength.get(key,0) if part.enabled else 0
             if key not in traveling and (part.active or s>.01):
-                fill=_blend(MINT,"#ddffe9",s*.45) if part.active else _blend("#2e413b","#4e695d",s)
-                _round(c,(x+1,y+1,X-1,Y-1),13,fill=fill,outline="",tags="chrome")
-                # Traveling specular reflection; easing changes only control material.
-                if s>.03:
-                    lx=x+9+min(13,(X-x)*.12)*s
-                    c.create_line(lx,y+3,lx+(X-x)*.38,y+3,fill=_blend(fill,"#e5fff4",s*.64),width=1.2,tags="chrome")
-            color=ON_MINT if part.active else TEXT if part.enabled else "#788a83"
-            cy=(y+Y)/2-1.4*s
-            if key=="open":
-                _icon(c,"mark",x+28,cy,30,MINT)
-                self._text(x+47,cy-1,"Review" if w<950 else "Roof Review",16,TEXT,anchor="w",bold=True)
-                _icon(c,"list",X-20,cy,17,SOFT)
-            elif key=="jump":
-                self._text((x+X)/2,cy-9,self.item["name"],18,TEXT,bold=True)
-                self._text((x+X)/2,cy+12,f"{self.indices[self.item['item_id']]+1:,} / {len(self.items):,}",15,SOFT)
+                fill=_blend(SELECT,"#ffffff",s*.5) if part.active else _blend(PANEL,HOVER,s)
+                self._pill((x,y,X,Y),12,fill=fill,outline="")
+                if part.active:c.create_line(x+12,y+2,X-12,y+2,fill="#ffffff",tags="chrome")
+                elif s>.03:
+                    lx=x+10+min(10,(X-x)*.1)*s
+                    c.create_line(lx,y+2,lx+(X-x)*.42,y+2,fill=_blend(fill,"#ffffff",s*.55),tags="chrome")
+            color=ON_SELECT if part.active and key not in traveling or key in traveling else TEXT if part.enabled else MUTED
+            cy=(y+Y)/2
+            if key=="jump":
+                self._text(x+10,cy-7,self.item["name"],14,TEXT,anchor="w",bold=True)
+                self._text(x+10,cy+9,f"{self.indices[self.item['item_id']]+1} / {len(self.items)}  ·  {self.item['split']}",12,SOFT,anchor="w")
             elif part.icon and part.text:
-                ix=x+17 if key not in ("fit",) else x+19
-                _icon(c,part.icon,ix,cy,20,color)
-                self._text(ix+17,cy,part.text,16 if key!="fit" else 15,color,anchor="w",bold=part.active)
-            elif part.icon:_icon(c,part.icon,(x+X)/2,cy,21,color)
-            else:self._text((x+X)/2,cy,part.text,16,color,bold=part.active)
+                _icon(c,part.icon,x+19,cy,18,color)
+                self._text(x+33,cy,part.text,14,color,anchor="w",bold=part.active)
+            elif part.icon:_icon(c,part.icon,(x+X)/2,cy,19,color)
+            else:self._text((x+X)/2,cy,part.text,14,color,bold=part.active or key=="fit")
+            if key==self.focus_key:
+                self._pill((x-3,y-3,X+3,Y+3),15,fill="",outline=FOCUS,width=2)
+        if self.readout_box:
+            x,y,X,Y=self.readout_box
+            if self.readout:
+                self._text(x+14,(y+Y)/2,"x",12,SOFT,anchor="w")
+                self._text(x+26,(y+Y)/2,f"{self.readout[0]}",14,TEXT,anchor="w")
+                self._text(x+70,(y+Y)/2,"y",12,SOFT,anchor="w")
+                self._text(x+82,(y+Y)/2,f"{self.readout[1]}",14,TEXT,anchor="w")
+            else:self._text((x+X)/2,(y+Y)/2,self.L("Native pixel"),12,MUTED)
+        if self.show_keys:self._shortcut_sheet()
+        self._tool_flash(now)
         self._hint()
         c.tag_raise("chrome")
+
+    def _shortcut_sheet(self):
+        x,y,X,Y=self.keys_box;c=self.canvas
+        self._text(x+28,y+32,self.L("Keyboard shortcuts"),17,TEXT,anchor="w",bold=True)
+        self._text(X-28,y+32,self.L("Esc to close"),12,MUTED,anchor="e")
+        rows=(len(SHORTCUTS)+1)//2
+        for i,(label,key) in enumerate(SHORTCUTS):
+            col,row=divmod(i,rows);cx=x+28+col*(X-x)//2;cy=y+72+row*30
+            self._text(cx,cy,self.L(label),14,SOFT,anchor="w")
+            t=self._text(cx+(X-x)//2-56,cy,key,13,TEXT,anchor="e")
+            a,b,A,B=c.bbox(t);k=self._pill((a-7,b-2,A+7,B+2),7,fill="#2a3138",outline="#48525b");c.tag_lower(k,t)
+
+    def _tool_flash(self,now):
+        if not self.tool_flash:return
+        key,at=self.tool_flash
+        age=now-at
+        if age>1.3 or key not in self.controls or self.tool!=key:self.tool_flash=None;return
+        names={"select":"Select","polygon":"Polygon","straight":"Line","curve":"Curve","lasso":"Magnetic lasso","auto":"Trace mask"}
+        x,y,X,Y=self.controls[key].box
+        slide=0 if self.reduced_motion else 8*(1-min(1,age/.18))**3
+        t=self._text(X+20-slide,(y+Y)/2,self.L(names[key]),14,TEXT,anchor="w",bold=True)
+        a,b,A,B=self.canvas.bbox(t)
+        k=self._pill((a-10,b-5,A+10,B+5),11,fill=PANEL,outline="#4a545d");self.canvas.tag_lower(k,t)
 
     def _hint(self):
         w,h=self._size()
@@ -537,6 +668,7 @@ class WhuEditorWorkspace:
                 ring=([roof]+roof.get("holes",[]))[ri]
                 curve=ring["edges"][i]["line_type"]=="curve"
                 msg=self.L("Curve  ·  Start / End  ·  ◇ Relay") if curve else self.L("Line  ·  Start / End")
+                if ri>0:msg+=self.L("  ·  Inner ring kept open")
                 if roof.get("pixel_edge_fallback") or ring.get("pixel_edge_fallback"):
                     msg+=self.L("  ·  Pixel contour, review")
             else:msg=self.L("Select a roof or edge  ·  Line / Curve")
@@ -550,23 +682,26 @@ class WhuEditorWorkspace:
         elif self.edge is not None:msg=self.L("Edge selected  ·  Line / Curve / Lasso")
         else:msg=""
         if msg:
-            tmp=self.canvas.create_text(w/2,h-94,text=msg,font=(FONT,-15),fill=TEXT,tags="chrome")
+            y=h-12-46-22 if self.tool=="auto" else h-12-21
+            tmp=self.canvas.create_text(w/2,y,text=msg,font=(FONT,-14),fill=TEXT,tags="chrome")
             x,y,X,Y=self.canvas.bbox(tmp)
-            slab=_round(self.canvas,(x-12,y-5,X+12,Y+5),10,fill="#1e322b",outline="#526c60",tags="chrome")
+            slab=_round(self.canvas,(x-14,y-7,X+14,Y+7),13,fill=PANEL,outline="#4a545d",tags="chrome")
             self.canvas.tag_lower(slab,tmp)
         if self.tip_key and self.tip_key in self.controls and self.tip_key==self.hover and not self.toast:
-            hints={"open":"Browse tiles","jump":"Find tile","fit":"Fit image · F",
-                   "export":"Export labels","undo":"Undo · Ctrl Z","redo":"Redo · Ctrl Y",
+            hints={"jump":"Browse tiles · Ctrl O","fit":"Fit image · F","prev":"Previous tile · ←","next":"Next tile · →",
+                   "export":"Export JSON · Ctrl E","undo":"Undo · Ctrl Z","redo":"Redo · Ctrl Y",
                    "delete":"Delete selection","cancel":"Discard current drawing",
-                   "phase":"Phase contrast · H","lasso":"Magnetic lasso · G",
-                   "overlay":"Image and mask overlay","auto":"Trace original mask · A",
-                   "dismiss":"Hide suggestions"}
+                   "phase":"Phase contrast · H","lasso":"Magnetic lasso · G","image":"Image · M","mask":"Mask · M",
+                   "overlay":"Image and mask overlay · Tab","auto":"Trace original mask · A","select":"Select · V",
+                   "polygon":"Polygon · P","straight":"Line · L","curve":"Curve · C","keys":"Keyboard shortcuts · ?",
+                   "lang":"Language · F6","minus":"Zoom out","plus":"Zoom in","dismiss":"Hide suggestions"}
             if self.tip_key in hints:
-                x,y,X,Y=self.controls[self.tip_key].box;xx=max(85,min(w-85,(x+X)/2))
-                yy=Y+19 if y<h/2 else y-18
-                idx=self.canvas.create_text(xx,yy,text=self.L(hints[self.tip_key]),font=(FONT,-15),fill=TEXT,tags="chrome")
+                x,y,X,Y=self.controls[self.tip_key].box
+                if x<80:xx,yy,anchor=X+18,(y+Y)/2,"w"
+                else:xx,yy,anchor=max(95,min(w-95,(x+X)/2)),(Y+22 if y<h/2 else y-20),"center"
+                idx=self.canvas.create_text(xx,yy,text=self.L(hints[self.tip_key]),font=(FONT,-13),fill=TEXT,anchor=anchor,tags="chrome")
                 x,y,X,Y=self.canvas.bbox(idx)
-                bg=_round(self.canvas,(x-7,y-3,X+7,Y+3),8,fill="#22372e",outline="#51665b",tags="chrome")
+                bg=_round(self.canvas,(x-9,y-5,X+9,Y+5),9,fill=PANEL,outline="#4a545d",tags="chrome")
                 self.canvas.tag_lower(bg,idx)
 
     def hover_key(self,x,y):
@@ -608,7 +743,8 @@ class WhuEditorWorkspace:
             else:self.hover_strength.pop(key,None)
             more|=(0<v<1)
         self.chrome()
-        if more or self.selection_motion:self.anim_job=self.canvas.after(16,self.animate)
+        sliding=self.tool_flash and time.monotonic()-self.tool_flash[1]<.2
+        if more or self.selection_motion or sliding:self.anim_job=self.canvas.after(16,self.animate)
 
     def _draw_line(self,pts,color,width=2,**kwargs):
         if len(pts)<2:return
@@ -684,10 +820,14 @@ class WhuEditorWorkspace:
                 for i,edge in enumerate(ring["edges"]):
                     pts=self.auto_paths[sid][ri][0][i]
                     color=AMBER if edge["line_type"]=="curve" else ICE
-                    self._draw_line(pts,"#1d3438",3)
-                    self._draw_line(pts,color,3 if sel and self.proposal_edge==(ri,i) else 1.75,dash=(6,3))
+                    if sel and self.proposal_edge==(ri,i):
+                        # The chosen edge resolves from a dashed suggestion into one solid line.
+                        self._draw_line(pts,DARK,7);self._draw_line(pts,color,3.5)
+                    else:
+                        self._draw_line(pts,"#1d3438",3)
+                        self._draw_line(pts,color,1.75,dash=(6,3))
                     if sel:
-                        for relay in edge["relays"]:self._node(relay,AMBER,3.5,True)
+                        for relay in edge["relays"]:self._node(relay,AMBER,5 if self.proposal_edge==(ri,i) else 3.5,True)
                 for node in ring["vertices"]:self._node(node,ICE,3.6 if sel else 2.3)
             if sel and self.proposal_edge is not None:
                 ri,i=self.proposal_edge
@@ -776,6 +916,7 @@ class WhuEditorWorkspace:
 
     def press(self,event):
         self.canvas.focus_set()
+        if self.focus_key:self.focus_key=None;self.chrome()
         key=self.hover_key(event.x,event.y)
         if key:
             if self.controls[key].enabled:self.invoke(key)
@@ -815,6 +956,11 @@ class WhuEditorWorkspace:
 
     def motion(self,event):
         key=self.hover_key(event.x,event.y);self._hover(key)
+        over=None if key or any(x<=event.x<=X and y<=event.y<=Y for (x,y,X,Y),r in self.panels) else self.native_point(event.x,event.y)
+        readout=None if over is None else (min(self.raw.width-1,int(over[0])),min(self.raw.height-1,int(over[1])))
+        if readout!=self.readout:
+            self.readout=readout
+            if self.readout_box and not (self.points or self.edge_target):self.chrome()
         self.canvas.configure(cursor="hand2" if key else "fleur" if self.space else "arrow" if self.tool=="select" else "crosshair")
         if self.points or self.edge_target:
             self.cursor_pt=None if key else self.native_point(event.x,event.y)
@@ -837,6 +983,7 @@ class WhuEditorWorkspace:
 
     def drag_motion(self,event):
         if self.pan:
+            if self.zoom_anim:self._stop_zoom()
             x,y,center=self.pan;self.fit_mode=False
             self.center=(center[0]-(event.x-x)/self.scale,center[1]-(event.y-y)/self.scale)
             self.queue_base()
@@ -854,10 +1001,56 @@ class WhuEditorWorkspace:
         self.drag=None;self.pan=None;self.queue_base();return "break"
 
     def zoom(self,factor,x=None,y=None):
+        """Zoom about a screen point. Buttons and keys ease over 260 ms, the wheel over 140 ms;
+        a new step continues from the destination of a step that is still moving."""
+        wheel=x is not None
         if x is None:x,y=self._anchor()
-        ax,ay=self._anchor();old=self.scale;self.scale=max(.16,min(18.,old*factor))
-        self.center=(self.center[0]+(x-ax)*(1/old-1/self.scale),self.center[1]+(y-ay)*(1/old-1/self.scale))
-        self.fit_mode=False;self.queue_base();return "break"
+        base_scale,base_center=(self.zoom_anim[2],self.zoom_anim[3]) if self.zoom_anim else (self.scale,self.center)
+        ax,ay=self._anchor();scale=max(.16,min(18.,base_scale*factor))
+        center=(base_center[0]+(x-ax)*(1/base_scale-1/scale),base_center[1]+(y-ay)*(1/base_scale-1/scale))
+        return self.animate_view(scale,center,duration=.14 if wheel else .26)
+
+    def _stop_zoom(self):
+        if self.zoom_job:self.canvas.after_cancel(self.zoom_job);self.zoom_job=None
+        self.zoom_anim=None
+
+    def animate_view(self,scale,center,fit=False,duration=.26):
+        """Ease the view to a new scale and centre. Panning stays direct; reduced motion jumps."""
+        self._stop_zoom()
+        if self.reduced_motion or (abs(scale-self.scale)<1e-6 and center==self.center):
+            self.scale,self.center,self.fit_mode=scale,center,fit;self.queue_base();return "break"
+        self.zoom_anim=(self.scale,self.center,scale,center,time.monotonic(),fit,duration);self.fit_mode=False
+        self._zoom_tick();return "break"
+
+    def _zoom_tick(self):
+        self.zoom_job=None
+        if self.closed or not self.zoom_anim:return
+        s0,c0,s1,c1,t0,fit,duration=self.zoom_anim
+        p=min(1,(time.monotonic()-t0)/duration);e=1-(1-p)**3
+        self.scale=s0*(s1/s0)**e
+        self.center=(c0[0]+(c1[0]-c0[0])*e,c0[1]+(c1[1]-c0[1])*e)
+        if p>=1:self.zoom_anim=None;self.fit_mode=fit
+        if self.redraw_job:self.canvas.after_cancel(self.redraw_job);self.redraw_job=None
+        self.redraw_base()
+        if self.zoom_anim:self.zoom_job=self.canvas.after(12,self._zoom_tick)
+
+    def escape(self):
+        if self.show_keys:self.show_keys=False;self.queue_base();return "break"
+        if self.focus_key and not (self.points or self.edge_target):self.focus_key=None;self.chrome();return "break"
+        return self.finish()
+
+    def enter(self):
+        if self.focus_key in self.controls and not (self.points or self.edge_target):
+            if self.controls[self.focus_key].enabled:self.invoke(self.focus_key)
+            return "break"
+        return self.finish()
+
+    def move_focus(self,direction):
+        keys=[k for k,ctrl in self.controls.items() if ctrl.enabled]
+        if not keys:return "break"
+        if self.focus_key in keys:self.focus_key=keys[(keys.index(self.focus_key)+direction)%len(keys)]
+        else:self.focus_key=keys[0 if direction>0 else -1]
+        self.chrome();return "break"
 
     def wheel(self,event):
         return self.zoom(1.17 if event.delta>0 else 1/1.17,event.x,event.y)
@@ -976,14 +1169,24 @@ class WhuEditorWorkspace:
             elif key=="delete" and self.selected:
                 self.editor.delete(self.selected);self.selected=None;self.edge=None
             elif key=="cancel":return self.cancel()
-            elif key=="fit":self.fit_mode=True
+            elif key=="fit":
+                self._stop_zoom();x,y,X,Y=self._stage()
+                return self.animate_view(max(.05,min((X-x)/self.raw.width,(Y-y)/self.raw.height)),
+                                         (self.raw.width/2,self.raw.height/2),fit=True)
+            elif key=="keys":self.show_keys=not self.show_keys
             elif key in ("plus","minus"):return self.zoom(1.25 if key=="plus" else .8)
             elif key=="lang":self.en=not self.en;self.win.title(self.L("Roof Review Studio"))
             elif key=="export" and self.can_leave():self.export()
             elif key=="saved":self.notice(self.L("Completed labels are saved"))
         except (ValueError,RuntimeError,OSError,sqlite3.Error) as exc:self.error(exc)
         self._transition("tool",old_tool,self.tool);self._transition("layer",old_layer,self.layer)
+        if self.tool!=old_tool:self._flash_tool()
         self.queue_base();return "break"
+
+    def _flash_tool(self):
+        self.tool_flash=(self.tool,time.monotonic())
+        if not self.reduced_motion:self._start_animation()
+        self.canvas.after(1350,lambda:None if self.closed else self.chrome())
 
     def error(self,exc):
         msg=str(exc).splitlines()[0] or self.L("Could not save")

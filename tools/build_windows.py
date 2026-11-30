@@ -89,7 +89,8 @@ def build(output):
                 install_file(ROOT / path, app / path)
         install_file(ROOT / "demo_assets" / "README.md", app / "demo_assets" / "README.md")
         install_file(ROOT / "demo_assets" / "generate.py", app / "demo_assets" / "generate.py")
-        install_file(ROOT / "assets" / "brand" / "studio.ico", app / "assets" / "brand" / "studio.ico")
+        for name in ("studio.ico", "mark-dark-64.png"):
+            install_file(ROOT / "assets" / "brand" / name, app / "assets" / "brand" / name)
         install_file(ROOT / "docs" / "WINDOWS.md", app / "START.md")
         compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
         subprocess.run([str(compiler), "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
