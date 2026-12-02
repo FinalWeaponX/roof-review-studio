@@ -16,7 +16,7 @@ import PIL
 ROOT = Path(__file__).resolve().parents[1]
 APP_NAME = "RoofReviewStudio"
 APP_MODULES = (
-    "roof_review", "whu_editor_ui", "whu_annotations", "whu_auto_trace",
+    "roof_review", "whu_editor_ui", "whu_ui_theme", "whu_annotations", "whu_auto_trace",
     "whu_edge_tools", "whu_pair_source", "whu_draft_cache", "whu_preprocess", "workflow",
 )
 SAMPLES = {
@@ -89,8 +89,11 @@ def build(output):
                 install_file(ROOT / path, app / path)
         install_file(ROOT / "demo_assets" / "README.md", app / "demo_assets" / "README.md")
         install_file(ROOT / "demo_assets" / "generate.py", app / "demo_assets" / "generate.py")
-        install_file(ROOT / "assets" / "brand" / "studio.ico", app / "assets" / "brand" / "studio.ico")
-        install_file(ROOT / "docs" / "WINDOWS.md", app / "START.md")
+        for name in ("studio.ico", "mark-dark-64.png"):
+            install_file(ROOT / "assets" / "brand" / name, app / "assets" / "brand" / name)
+        install_file(ROOT / "README.md", app / "START.md")
+        for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+            install_file(ROOT / name, app / name)
         compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
         subprocess.run([str(compiler), "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
                         "/reference:System.Windows.Forms.dll", "/win32icon:" + str(ROOT / "assets" / "brand" / "studio.ico"),

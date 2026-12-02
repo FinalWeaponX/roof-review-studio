@@ -112,6 +112,9 @@ def main(argv=None):
     import tkinter as tk
     from tkinter import messagebox
     from whu_editor_ui import open_whu_editor
+    from whu_ui_theme import enable_dpi_awareness
+    # Real pixels at 125 % and 150 % display scale: crisp text instead of a stretched bitmap.
+    enable_dpi_awareness()
     window = tk.Tk()
     if sys.platform == "win32":
         icon = Path(__file__).resolve().parent / "assets" / "brand" / "studio.ico"

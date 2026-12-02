@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
     runs-on: windows-2025
     outputs:
       tag: ${{ steps.version.outputs.tag }}
@@ -42,9 +41,20 @@ jobs:
           path: dist/RoofReviewStudio-Windows-x64.zip
           if-no-files-found: error
           compression-level: 0
+      - name: Open the unpacked build and photograph it
+        continue-on-error: true
+        run: python tools/qa/windows_smoke.py dist/RoofReviewStudio-Windows-x64.zip --out smoke ${{ github.event_name == 'workflow_dispatch' && '--log-images' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-smoke
+          path: smoke
+          if-no-files-found: warn
 
   publish:
+    # Branch builds are for review only; a release needs a VERSION change on main.
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -10,3 +10,4 @@ build/
 my-review/
 WHU-Annotation/
 *.log
+qa-output/

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Roof Review Studio</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20262c"/><stop offset="1" stop-color="#0c0f12"/></linearGradient>
+  </defs>
+  <rect id="tile" width="128" height="128" rx="30" fill="url(#tile)"/>
+  <rect id="rim" x="1" y="1" width="126" height="126" rx="29" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="2"/>
+  <polygon id="mask-pixels" points="22,106 22,78 50,78 50,50 78,50 78,22 106,22 106,106" fill="#e9eef1"/>
+  <line id="accepted-edge-halo" x1="16" y1="84" x2="84" y2="16" stroke="#0c0f12" stroke-width="15" stroke-linecap="round"/>
+  <line id="accepted-edge" x1="16" y1="84" x2="84" y2="16" stroke="#5ff0b4" stroke-width="7" stroke-linecap="round"/>
+  <circle id="vertex-1" cx="16" cy="84" r="9" fill="#5ff0b4"/>
+  <circle cx="16" cy="84" r="3.5" fill="#0c0f12"/>
+  <circle id="vertex-2" cx="84" cy="16" r="9" fill="#5ff0b4"/>
+  <circle cx="84" cy="16" r="3.5" fill="#0c0f12"/>
+</svg>
